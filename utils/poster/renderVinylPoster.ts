@@ -1,0 +1,775 @@
+import type { AggregatedPosterData } from './aggregate'
+import {
+  DISC_RINGS,
+  POSTER_LAYOUT,
+  TOP_GROOVE_BANDS,
+  computePerimeterElements,
+  computePosterGeometry,
+  formatColophonRows,
+  fracToRad,
+  type PosterDiscGeometry,
+} from './layout'
+import {
+  getPosterPalette,
+  hexToRgba,
+  type PosterColorPalette,
+  type PosterTheme,
+} from './palette'
+
+export { computePosterGeometry, type PosterDiscGeometry }
+
+export interface RenderPosterOptions {
+  /** Target pixel width (height is derived from 3:4 aspect ratio, e.g. 3600 -> 4800) */
+  width: number
+  /** Whether to draw the full framed poster (background, 1px border, header, footer, legend) or disc only */
+  mode: 'poster' | 'disc-only'
+  /** Optional explicit theme override; defaults to `data.theme` */
+  theme?: PosterTheme
+  /** Show the discreet archival colophon legend beneath the footer */
+  showLegend?: boolean
+  /** Render subtle ~3% archival paper fiber grain */
+  paperGrain?: boolean
+  /**
+   * When false, omits perimeter ticks/labels and header/footer text from the canvas
+   * so an aligned SVG layer can render razor-sharp vector typography on screen (DESIGN.md §6).
+   * Defaults to true (used for 300-DPI PNG export and ambient landing preview).
+   */
+  includeTypographyAndTicks?: boolean
+}
+
+/** Print-ready 300-DPI 12x16" dimensions */
+export const PRINT_EXPORT_WIDTH = 3600
+export const PRINT_EXPORT_HEIGHT = 4800
+
+function deterministicHash(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const cachedGrainTiles: Record<PosterTheme, HTMLCanvasElement | null> = {
+  light: null,
+  dark: null,
+}
+
+function getPaperGrainPattern(
+  ctx: CanvasRenderingContext2D,
+  theme: PosterTheme,
+): CanvasPattern | null {
+  if (typeof document === 'undefined') return null
+  if (!cachedGrainTiles[theme]) {
+    const tile = document.createElement('canvas')
+    tile.width = 240
+    tile.height = 240
+    const tctx = tile.getContext('2d')
+    if (tctx) {
+      const img = tctx.createImageData(tile.width, tile.height)
+      const rng = deterministicHash(theme === 'dark' ? 739182 : 918273)
+      for (let i = 0; i < img.data.length; i += 4) {
+        const isPrimarySpeck = rng() > 0.52
+        if (theme === 'dark') {
+          // Warm cotton-rag silver/umber micro-fibers on obsidian stock
+          img.data[i] = isPrimarySpeck ? 237 : 8
+          img.data[i + 1] = isPrimarySpeck ? 230 : 7
+          img.data[i + 2] = isPrimarySpeck ? 218 : 6
+          img.data[i + 3] = Math.floor(rng() * 11)
+        } else {
+          img.data[i] = isPrimarySpeck ? 42 : 210
+          img.data[i + 1] = isPrimarySpeck ? 38 : 198
+          img.data[i + 2] = isPrimarySpeck ? 34 : 182
+          img.data[i + 3] = Math.floor(rng() * 14)
+        }
+      }
+      tctx.putImageData(img, 0, 0)
+    }
+    cachedGrainTiles[theme] = tile
+  }
+  return ctx.createPattern(cachedGrainTiles[theme]!, 'repeat')
+}
+
+function drawTrackedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  baselineY: number,
+  trackingPx: number,
+  maxWidth?: number,
+): void {
+  const chars = Array.from(text)
+  if (chars.length === 0) return
+
+  let totalWidth = 0
+  const widths: number[] = []
+  for (const ch of chars) {
+    const w = ctx.measureText(ch).width
+    widths.push(w)
+    totalWidth += w
+  }
+  totalWidth += trackingPx * (chars.length - 1)
+
+  const scale = maxWidth && totalWidth > maxWidth ? maxWidth / totalWidth : 1
+
+  ctx.save()
+  if (scale < 1) {
+    ctx.translate(centerX, baselineY)
+    ctx.scale(scale, scale)
+    ctx.translate(-centerX, -baselineY)
+  }
+
+  let cursorX = centerX - totalWidth / 2
+  const prevAlign = ctx.textAlign
+  ctx.textAlign = 'left'
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i]!, cursorX, baselineY)
+    cursorX += widths[i]! + trackingPx
+  }
+  ctx.textAlign = prevAlign
+  ctx.restore()
+}
+
+/**
+ * Render the concentric vinyl artwork (standalone disc or full 3:4 archival poster)
+ * onto an HTML5 Canvas at any target width (from screen DPI up to 3600x4800 300-DPI print).
+ */
+export function renderVinylArtwork(
+  ctx: CanvasRenderingContext2D,
+  data: AggregatedPosterData,
+  options: RenderPosterOptions,
+): void {
+  const theme: PosterTheme = options.theme ?? data.theme ?? 'light'
+  const palette = getPosterPalette(theme)
+  const { width, height, cx, cy, discRadius } = computePosterGeometry(
+    options.width,
+    options.mode,
+    Boolean(options.showLegend),
+  )
+  const unit = width / 1200
+  const hairline = Math.max(0.75, 0.9 * unit)
+  const includeText = options.includeTypographyAndTicks !== false
+
+  ctx.save()
+  ctx.clearRect(0, 0, width, height)
+
+  if (options.mode === 'poster') {
+    drawPaperBackground(
+      ctx,
+      palette,
+      theme,
+      width,
+      height,
+      unit,
+      options.paperGrain !== false,
+      includeText,
+    )
+  }
+
+  drawSpindleCore(ctx, palette, cx, cy, discRadius, hairline)
+  drawStippledDiscoveryBand(ctx, palette, data, cx, cy, discRadius, unit, hairline)
+  drawTopEntityGrooves(ctx, palette, data, cx, cy, discRadius, unit, hairline)
+  drawPeakBarcodeRing(ctx, palette, data, cx, cy, discRadius, unit, hairline)
+  drawRulerAndCrown(ctx, palette, data, cx, cy, discRadius, hairline)
+  drawContributionDotMatrix(ctx, palette, data, cx, cy, discRadius, unit)
+
+  if (includeText) {
+    drawPerimeterCalendar(ctx, palette, data, cx, cy, discRadius, unit)
+  }
+
+  if (options.mode === 'poster' && includeText) {
+    drawPosterHeaderAndFooter(
+      ctx,
+      palette,
+      data,
+      cx,
+      width,
+      height,
+      unit,
+      Boolean(options.showLegend),
+    )
+  }
+
+  ctx.restore()
+}
+
+function drawPaperBackground(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  theme: PosterTheme,
+  width: number,
+  height: number,
+  unit: number,
+  withGrain: boolean,
+  withBorder: boolean,
+): void {
+  ctx.fillStyle = palette.paper
+  ctx.fillRect(0, 0, width, height)
+
+  if (withGrain) {
+    const pattern = getPaperGrainPattern(ctx, theme)
+    if (pattern) {
+      ctx.save()
+      ctx.fillStyle = pattern
+      ctx.fillRect(0, 0, width, height)
+      ctx.restore()
+    }
+  }
+
+  if (withBorder) {
+    const frameInset = Math.round(POSTER_LAYOUT.frameInset * unit)
+    ctx.strokeStyle = hexToRgba(palette.inkPrimary, POSTER_LAYOUT.frameStrokeOpacity)
+    ctx.lineWidth = Math.max(1, POSTER_LAYOUT.frameStrokeWidth * unit)
+    ctx.strokeRect(
+      frameInset + 0.5,
+      frameInset + 0.5,
+      width - frameInset * 2 - 1,
+      height - frameInset * 2 - 1,
+    )
+  }
+}
+
+function drawSpindleCore(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  cx: number,
+  cy: number,
+  R: number,
+  hairline: number,
+): void {
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(cx, cy, R * DISC_RINGS.labelCore, 0, Math.PI * 2)
+  ctx.fillStyle = hexToRgba(palette.paperElevated, 0.72)
+  ctx.fill()
+  ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.9)
+  ctx.lineWidth = hairline
+  ctx.stroke()
+
+  for (const rFrac of [0.278, 0.244, 0.218, 0.098, 0.082]) {
+    ctx.beginPath()
+    ctx.arc(cx, cy, R * rFrac, 0, Math.PI * 2)
+    ctx.strokeStyle = hexToRgba(palette.inkMuted, rFrac < 0.12 ? 0.35 : 0.26)
+    ctx.lineWidth = hairline * 0.85
+    ctx.stroke()
+  }
+
+  for (let q = 0; q < 8; q++) {
+    const a = (q / 8) * Math.PI * 2
+    ctx.beginPath()
+    ctx.moveTo(cx + Math.cos(a) * R * 0.218, cy + Math.sin(a) * R * 0.218)
+    ctx.lineTo(cx + Math.cos(a) * R * 0.244, cy + Math.sin(a) * R * 0.244)
+    ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.24)
+    ctx.lineWidth = hairline * 0.8
+    ctx.stroke()
+  }
+
+  ctx.beginPath()
+  ctx.arc(cx, cy, R * DISC_RINGS.spindle, 0, Math.PI * 2)
+  ctx.fillStyle = palette.paperRecessed
+  ctx.fill()
+  ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.45)
+  ctx.lineWidth = hairline
+  ctx.stroke()
+  ctx.restore()
+}
+
+function drawStippledDiscoveryBand(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  unit: number,
+  hairline: number,
+): void {
+  ctx.save()
+  const stippleInner = R * DISC_RINGS.stippleInner
+  const stippleOuter = R * DISC_RINGS.stippleOuter
+  const seedOffset =
+    data.totalPlays * 31 + (data.yearsCovered[0] ?? 0) * 7 + data.effectiveGrouping.length
+  const rng = deterministicHash(402619 + seedOffset)
+
+  for (const rBound of [stippleInner, stippleOuter]) {
+    ctx.beginPath()
+    ctx.arc(cx, cy, rBound, 0, Math.PI * 2)
+    ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.75)
+    ctx.lineWidth = hairline * 0.75
+    ctx.stroke()
+  }
+
+  for (let bIdx = 0; bIdx < data.buckets.length; bIdx++) {
+    const bucket = data.buckets[bIdx]!
+    const startRad = fracToRad(bucket.startAngleFrac)
+    const endRad = fracToRad(bucket.endAngleFrac)
+    const spanRad = endRad - startRad
+
+    if (bucket.discoveryIntensity > 0.05) {
+      ctx.beginPath()
+      ctx.arc(cx, cy, (stippleInner + stippleOuter) / 2, startRad, endRad)
+      ctx.strokeStyle = hexToRgba(
+        palette.inkMuted,
+        0.05 + bucket.discoveryIntensity * 0.16,
+      )
+      ctx.lineWidth = stippleOuter - stippleInner
+      ctx.stroke()
+    }
+
+    const baseDots = Math.max(
+      4,
+      Math.round(
+        (2600 / Math.max(1, data.buckets.length)) * (0.15 + bucket.discoveryIntensity * 0.95),
+      ),
+    )
+    for (let d = 0; d < baseDots; d++) {
+      const theta = startRad + rng() * spanRad
+      const uRadial = 0.08 + 0.84 * rng()
+      const rad = stippleInner + uRadial * (stippleOuter - stippleInner)
+      const px = cx + Math.cos(theta) * rad
+      const py = cy + Math.sin(theta) * rad
+      const dotR = (0.48 + rng() * 0.72) * unit
+      const warmTint = rng() > 0.72 ? palette.ochre : palette.inkMuted
+      const alpha = 0.2 + bucket.discoveryIntensity * 0.44 * rng()
+
+      ctx.beginPath()
+      ctx.arc(px, py, dotR, 0, Math.PI * 2)
+      ctx.fillStyle = hexToRgba(warmTint, alpha)
+      ctx.fill()
+    }
+  }
+
+  const innerTickCount = 144
+  for (let i = 0; i < innerTickCount; i++) {
+    const a = fracToRad(i / innerTickCount)
+    const isMajor = i % 12 === 0
+    const r0 = R * 0.384
+    const r1 = R * (isMajor ? 0.398 : 0.391)
+    ctx.beginPath()
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0)
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1)
+    ctx.strokeStyle = hexToRgba(palette.inkMuted, isMajor ? 0.45 : 0.24)
+    ctx.lineWidth = hairline * 0.75
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function drawTopEntityGrooves(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  unit: number,
+  hairline: number,
+): void {
+  ctx.save()
+  for (const spec of TOP_GROOVE_BANDS) {
+    const entity = data.topEntities[spec.rankIdx]
+    const rIn = R * spec.inner
+    const rOut = R * spec.outer
+    const bandMid = (rIn + rOut) / 2
+    const maxBandWidth = rOut - rIn
+
+    ctx.beginPath()
+    ctx.arc(cx, cy, bandMid, 0, Math.PI * 2)
+    ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.65)
+    ctx.lineWidth = hairline * 0.75
+    ctx.stroke()
+
+    if (!entity) continue
+
+    const padRad = 0.0012
+    for (let bIdx = 0; bIdx < data.buckets.length; bIdx++) {
+      const bucket = data.buckets[bIdx]!
+      const intensity = bucket.topEntityIntensities[spec.rankIdx] ?? 0
+      if (intensity <= 0.01) continue
+
+      const startRad = fracToRad(bucket.startAngleFrac)
+      const endRad = fracToRad(bucket.endAngleFrac) + 0.0015
+
+      const activeThickness = maxBandWidth * (0.28 + 0.72 * intensity)
+      const baseAlpha = 0.18 + 0.64 * Math.pow(intensity, 1.15)
+
+      ctx.beginPath()
+      ctx.arc(cx, cy, bandMid, startRad + padRad * (1 - intensity), endRad)
+      ctx.strokeStyle = hexToRgba(entity.colorHex, baseAlpha)
+      ctx.lineWidth = activeThickness
+      ctx.stroke()
+
+      const activeGrooveLines = Math.max(1, Math.round(spec.microGrooves * intensity))
+      for (let g = 0; g < activeGrooveLines; g++) {
+        const gFrac = (g + 0.5) / spec.microGrooves
+        const gRadius = rIn + gFrac * maxBandWidth
+        ctx.beginPath()
+        ctx.arc(cx, cy, gRadius, startRad, endRad)
+        ctx.strokeStyle = hexToRgba(entity.colorHex, Math.min(0.88, 0.32 + intensity * 0.55))
+        ctx.lineWidth = Math.max(0.6, 0.78 * unit)
+        ctx.stroke()
+      }
+    }
+  }
+  ctx.restore()
+}
+
+function drawPeakBarcodeRing(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  unit: number,
+  hairline: number,
+): void {
+  ctx.save()
+  const barcodeBaseR = R * DISC_RINGS.barcodeBase
+  const barcodeMaxLen = R * DISC_RINGS.barcodeMaxLen
+
+  ctx.beginPath()
+  ctx.arc(cx, cy, barcodeBaseR, 0, Math.PI * 2)
+  ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.32)
+  ctx.lineWidth = hairline * 0.7
+  ctx.stroke()
+
+  for (let i = 0; i < data.barcodePulses.length; i++) {
+    const pulse = data.barcodePulses[i]!
+    if (pulse.intensity <= 0.02) continue
+
+    const angle = fracToRad(pulse.angleFrac)
+    const len = barcodeMaxLen * (0.16 + 0.84 * pulse.intensity)
+    const cos = Math.cos(angle)
+    const sin = Math.sin(angle)
+    const color =
+      pulse.dominantTopIndex === 0 ? palette.ochre : palette.inkPrimary
+
+    ctx.beginPath()
+    ctx.moveTo(cx + cos * barcodeBaseR, cy + sin * barcodeBaseR)
+    ctx.lineTo(cx + cos * (barcodeBaseR + len), cy + sin * (barcodeBaseR + len))
+    ctx.strokeStyle = hexToRgba(color, 0.22 + 0.56 * pulse.intensity)
+    ctx.lineWidth = Math.max(0.65, 0.85 * unit)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function drawRulerAndCrown(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  hairline: number,
+): void {
+  ctx.save()
+  const rulerR = R * 0.768
+  ctx.beginPath()
+  ctx.arc(cx, cy, rulerR, 0, Math.PI * 2)
+  ctx.strokeStyle = hexToRgba(palette.inkPrimary, 0.52)
+  ctx.lineWidth = hairline * 0.9
+  ctx.stroke()
+
+  const rulerTicks = 120
+  for (let i = 0; i < rulerTicks; i++) {
+    const a = fracToRad(i / rulerTicks)
+    const major = i % 10 === 0
+    const rInner = rulerR - R * (major ? 0.015 : 0.007)
+    ctx.beginPath()
+    ctx.moveTo(cx + Math.cos(a) * rulerR, cy + Math.sin(a) * rulerR)
+    ctx.lineTo(cx + Math.cos(a) * rInner, cy + Math.sin(a) * rInner)
+    ctx.strokeStyle = hexToRgba(palette.inkPrimary, major ? 0.6 : 0.3)
+    ctx.lineWidth = hairline * (major ? 1.0 : 0.75)
+    ctx.stroke()
+  }
+
+  const crownMidR = R * DISC_RINGS.crownMid
+  const crownThickness = R * DISC_RINGS.crownThickness
+  ctx.beginPath()
+  ctx.arc(cx, cy, crownMidR, 0, Math.PI * 2)
+  ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.55)
+  ctx.lineWidth = hairline * 0.7
+  ctx.stroke()
+
+  for (let bIdx = 0; bIdx < data.buckets.length; bIdx++) {
+    const bucket = data.buckets[bIdx]!
+    if (bucket.totalIntensity <= 0.05) continue
+
+    const domEntity =
+      bucket.dominantTopIndex >= 0 ? data.topEntities[bucket.dominantTopIndex] : null
+    const blockHex = domEntity ? domEntity.colorHex : palette.inkMuted
+
+    const prevDom = bIdx > 0 ? data.buckets[bIdx - 1]!.dominantTopIndex : -2
+    const gapStart = bucket.dominantTopIndex !== prevDom ? 0.003 : -0.001
+    const startRad = fracToRad(bucket.startAngleFrac) + gapStart
+    const endRad = fracToRad(bucket.endAngleFrac)
+
+    if (endRad <= startRad) continue
+
+    ctx.beginPath()
+    ctx.arc(cx, cy, crownMidR, startRad, endRad)
+    ctx.strokeStyle = hexToRgba(blockHex, 0.34 + 0.52 * bucket.totalIntensity)
+    ctx.lineWidth = crownThickness * (0.55 + 0.45 * bucket.totalIntensity)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function drawContributionDotMatrix(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  unit: number,
+): void {
+  ctx.save()
+  const dotOuterR = R * DISC_RINGS.dotOuter
+  const dotInnerR = R * DISC_RINGS.dotInner
+  const ringStep = (dotOuterR - dotInnerR) / 6
+
+  const minCircumferenceStep = (2 * Math.PI * dotInnerR) / Math.max(1, data.numColumns)
+  const maxDotRadius = Math.min(ringStep * 0.42, minCircumferenceStep * 0.41)
+  const minActiveRadius = Math.max(1.0 * unit, maxDotRadius * 0.32)
+  const emptyPinRadius = Math.max(0.65 * unit, maxDotRadius * 0.19)
+
+  for (let i = 0; i < data.dotMatrix.length; i++) {
+    const cell = data.dotMatrix[i]!
+    const colAngleFrac = (cell.col + 0.5) / data.numColumns
+    const theta = fracToRad(colAngleFrac)
+    const ringRadius = dotOuterR - cell.weekday * ringStep
+
+    const px = cx + Math.cos(theta) * ringRadius
+    const py = cy + Math.sin(theta) * ringRadius
+
+    if (!cell.inRange || cell.minutes <= 0) {
+      ctx.beginPath()
+      ctx.arc(px, py, emptyPinRadius, 0, Math.PI * 2)
+      ctx.fillStyle = hexToRgba(palette.inkMuted, cell.inRange ? 0.2 : 0.1)
+      ctx.fill()
+      continue
+    }
+
+    const rDot = minActiveRadius + (maxDotRadius - minActiveRadius) * cell.intensity
+    const alpha = 0.38 + 0.52 * cell.intensity
+
+    ctx.beginPath()
+    ctx.arc(px, py, rDot, 0, Math.PI * 2)
+    ctx.fillStyle = hexToRgba(cell.colorHex, alpha)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+function drawPerimeterCalendar(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  unit: number,
+): void {
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(cx, cy, R, 0, Math.PI * 2)
+  ctx.strokeStyle = hexToRgba(palette.inkPrimary, POSTER_LAYOUT.perimeterStrokeOpacity)
+  ctx.lineWidth = Math.max(1, POSTER_LAYOUT.perimeterStrokeWidth * unit)
+  ctx.stroke()
+
+  const { ticks, labels } = computePerimeterElements(data, cx, cy, R, unit)
+
+  for (const tick of ticks) {
+    ctx.beginPath()
+    ctx.moveTo(tick.x1, tick.y1)
+    ctx.lineTo(tick.x2, tick.y2)
+    ctx.strokeStyle = hexToRgba(palette.inkPrimary, tick.strokeOpacity)
+    ctx.lineWidth = tick.strokeWidth
+    ctx.stroke()
+  }
+
+  const monthFontPx = Math.round(POSTER_LAYOUT.monthLabelFontPx * unit)
+  const yearFontPx = Math.round(POSTER_LAYOUT.yearLabelFontPx * unit)
+
+  for (const lbl of labels) {
+    const fontPx = lbl.isYear ? yearFontPx : monthFontPx
+    ctx.save()
+    ctx.translate(lbl.x, lbl.y)
+    ctx.rotate(lbl.rotateRad)
+    ctx.font = `${lbl.isYear ? 500 : 400} ${fontPx}px "Source Serif 4", Georgia, serif`
+    ctx.fillStyle = lbl.isYear
+      ? palette.inkPrimary
+      : hexToRgba(palette.inkPrimary, 0.88)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    drawTrackedText(ctx, lbl.text, 0, 0, fontPx * 0.06)
+    ctx.restore()
+  }
+
+  ctx.restore()
+}
+
+function drawPosterHeaderAndFooter(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  width: number,
+  height: number,
+  unit: number,
+  showLegend: boolean,
+): void {
+  const maxTextSpan = width * 0.84
+
+  const headerFontPx = Math.round(POSTER_LAYOUT.headerFontPx * unit)
+  ctx.fillStyle = palette.inkPrimary
+  ctx.font = `500 ${headerFontPx}px "Cormorant Garamond", Georgia, serif`
+  ctx.textBaseline = 'alphabetic'
+  drawTrackedText(
+    ctx,
+    data.headerTitle.toUpperCase(),
+    cx,
+    height * POSTER_LAYOUT.headerYFrac,
+    headerFontPx * POSTER_LAYOUT.headerTrackingEm,
+    maxTextSpan,
+  )
+
+  const footerFontPx = Math.round(POSTER_LAYOUT.footerFontPx * unit)
+  ctx.fillStyle = palette.inkPrimary
+  ctx.font = `400 ${footerFontPx}px "Source Serif 4", Georgia, serif`
+  const footerY = showLegend
+    ? height * POSTER_LAYOUT.footerYWithLegendFrac
+    : height * POSTER_LAYOUT.footerYMinimalFrac
+  drawTrackedText(
+    ctx,
+    data.footerSubtitle.toUpperCase(),
+    cx,
+    footerY,
+    footerFontPx * POSTER_LAYOUT.footerTrackingEm,
+    maxTextSpan,
+  )
+
+  if (showLegend && data.topEntities.length > 0) {
+    drawArchivalLegend(ctx, palette, data, cx, height * POSTER_LAYOUT.legendTopYFrac, width, unit)
+  }
+}
+
+function drawArchivalLegend(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  topY: number,
+  posterWidth: number,
+  unit: number,
+): void {
+  ctx.save()
+
+  const ruleHalfW = POSTER_LAYOUT.legendRuleHalfWidthPx * unit
+  const ruleY = topY - POSTER_LAYOUT.legendRuleOffsetPx * unit
+  ctx.beginPath()
+  ctx.moveTo(cx - ruleHalfW, ruleY)
+  ctx.lineTo(cx + ruleHalfW, ruleY)
+  ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.95)
+  ctx.lineWidth = Math.max(1, 0.9 * unit)
+  ctx.stroke()
+
+  const fontPx = Math.round(POSTER_LAYOUT.legendFontPx * unit)
+  ctx.font = `400 ${fontPx}px "Source Serif 4", Georgia, serif`
+  ctx.textBaseline = 'middle'
+
+  const rows = formatColophonRows(data.topEntities)
+  const dotR = POSTER_LAYOUT.legendDotRadiusPx * unit
+  const itemGap = POSTER_LAYOUT.legendItemGapPx * unit
+  const swatchGap = POSTER_LAYOUT.legendSwatchGapPx * unit
+  const rowGap = POSTER_LAYOUT.legendRowGapPx * unit
+  const maxContentW = posterWidth * 0.84
+
+  rows.forEach((row, rIdx) => {
+    const y = topY + 8 * unit + rIdx * rowGap
+    const itemWidths = row.map(
+      (f) => dotR * 2 + swatchGap + ctx.measureText(f.text).width,
+    )
+    const totalRowW =
+      itemWidths.reduce((a, b) => a + b, 0) + itemGap * (row.length - 1)
+    const scale = totalRowW > maxContentW ? maxContentW / totalRowW : 1
+
+    ctx.save()
+    if (scale < 1) {
+      ctx.translate(cx, y)
+      ctx.scale(scale, scale)
+      ctx.translate(-cx, -y)
+    }
+
+    let cursorX = cx - totalRowW / 2
+    ctx.textAlign = 'left'
+    for (let i = 0; i < row.length; i++) {
+      const entry = row[i]!
+      ctx.beginPath()
+      ctx.arc(cursorX + dotR, y, dotR, 0, Math.PI * 2)
+      ctx.fillStyle = hexToRgba(entry.colorHex, 0.88)
+      ctx.fill()
+
+      ctx.fillStyle = palette.inkMuted
+      ctx.fillText(entry.text, cursorX + dotR * 2 + swatchGap, y + 0.5 * unit)
+
+      cursorX += itemWidths[i]! + itemGap
+    }
+    ctx.restore()
+  })
+
+  ctx.restore()
+}
+
+/**
+ * Render an offscreen 3600x4800 (12x16" @ 300 DPI) print-ready PNG Blob and trigger download.
+ */
+export async function exportHighResPosterPng(
+  data: AggregatedPosterData,
+  showLegend: boolean,
+): Promise<void> {
+  if (typeof document === 'undefined') return
+
+  if (document.fonts?.ready) {
+    await document.fonts.ready
+  }
+
+  const canvas = document.createElement('canvas')
+  canvas.width = PRINT_EXPORT_WIDTH
+  canvas.height = PRINT_EXPORT_HEIGHT
+
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Could not initialize 300-DPI export canvas.')
+
+  renderVinylArtwork(ctx, data, {
+    width: PRINT_EXPORT_WIDTH,
+    mode: 'poster',
+    theme: data.theme,
+    showLegend,
+    paperGrain: true,
+  })
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob((b) => resolve(b), 'image/png'),
+  )
+  if (!blob) throw new Error('Failed to encode high-resolution PNG.')
+
+  const scopeSlug =
+    data.scope === 'all' ? 'archive' : String(data.yearsCovered[0] ?? 'rotation')
+  const themeSuffix = data.theme === 'dark' ? '-dark' : ''
+  const filename = `the-${scopeSlug}-pressing${themeSuffix}-300dpi.png`
+
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  setTimeout(() => URL.revokeObjectURL(url), 5000)
+}
