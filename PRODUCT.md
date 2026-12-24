@@ -1,4 +1,4 @@
-# PRODUCT.md — Spotify Vinyl Art (`Years in Rotation`)
+# PRODUCT.md — Spotify Vinyl Art
 
 ## Overview
 A 100% client-side generative print studio that transforms personal music streaming archives into high-resolution (`3600 × 4800 px`, `12 × 16"` @ 300 DPI) archival vinyl posters. Built on a generic TypeScript `MusicHistoryAdapter` contract so any music history source (Apple Music, YouTube/Google Music, Last.fm) can plug into the visualization pipeline, shipping v1 with comprehensive Spotify archive support and built-in synthetic demo data.
