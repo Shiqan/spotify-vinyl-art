@@ -98,7 +98,7 @@ function onPageDrop(e: DragEvent): void {
     <!-- Left 45% Editorial Upload Column -->
     <section class="editorial-column">
       <div class="editorial-inner">
-        <h1 class="hero-heading">Years in rotation</h1>
+        <h1 class="hero-heading">How Your Years Sounded</h1>
 
         <p class="hero-lead">
           Press your Spotify streaming archive into a 300-DPI archival vinyl poster.

@@ -358,7 +358,8 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
     const demo = createDemoArchive()
     const single = aggregatePosterData(demo, 2026, 'artists')
 
-    expect(single.headerTitle).toBe('THE 2026 PRESSING')
+    expect(single.headerTitle).toBe('HOW 2026 SOUNDED')
+    expect(single.footerSubtitle).toMatch(/^\d[\d,]* SONGS · \d[\d,]* MINUTES$/)
     expect(single.resolution).toBe('weekly')
     expect(single.topEntities).toHaveLength(5)
     expect(single.topEntities.map((e) => e.colorHex)).toEqual(
@@ -377,7 +378,7 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
   it('adapts multi-year resolution to biweekly (4–6 yrs) and monthly (7+ yrs), and thins 17+ yr labels', () => {
     const demo = createDemoArchive() // 2023–2026 (4 years)
     const multi4 = aggregatePosterData(demo, 'all', 'artists')
-    expect(multi4.headerTitle).toBe('THE ARCHIVE PRESSING')
+    expect(multi4.headerTitle).toBe('THE YEARS IN SOUND')
     expect(multi4.resolution).toBe('biweekly')
 
     for (const cell of multi4.dotMatrix) {

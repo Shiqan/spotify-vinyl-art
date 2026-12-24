@@ -205,7 +205,7 @@ function onStudioDrop(e: DragEvent): void {
       <div class="press-ledger-inner">
         <div class="ledger-header">
           <div class="ledger-title-row">
-            <h1 class="ledger-title">Years in rotation</h1>
+            <h1 class="ledger-title">How Your Years Sounded</h1>
             <div class="ledger-header-controls">
               <ThemeToggleButton />
               <button
@@ -605,10 +605,10 @@ function onStudioDrop(e: DragEvent): void {
 
 .ledger-title-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .ledger-header-controls {
@@ -616,15 +616,17 @@ function onStudioDrop(e: DragEvent): void {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  padding-top: 2px;
 }
 
 .ledger-title {
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: 1.85rem;
-  line-height: 1.1;
+  font-size: 1.65rem;
+  line-height: 1.12;
   margin: 0;
   color: var(--ink-primary);
+  text-wrap: balance;
 }
 
 .collapse-menu-btn {

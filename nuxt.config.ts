@@ -33,7 +33,7 @@ export default defineNuxtConfig({
       htmlAttrs: {
         lang: 'en',
       },
-      title: 'Years in Rotation — Archival Vinyl Art from Your Listening History',
+      title: 'How Your Years Sounded — Archival Vinyl Art from Your Listening History',
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },

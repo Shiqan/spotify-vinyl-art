@@ -29,6 +29,7 @@ A 100% client-side generative print studio that transforms personal music stream
   7. **Recessed Vinyl Label & Spindle:** Geometric core with crisp concentric hairlines.
   - Hovering (or tapping on touch screens) anywhere on the disc highlights the active concentric band, time-slice sector, or daily dot on the vector SVG overlay and displays a museum placard explaining that layer and its live metrics.
 - **Poster Typography & Studio Restraint:**
-  - Dynamic header: `THE <YEAR> PRESSING` (single year) or `THE ARCHIVE PRESSING` (multi-year).
-  - Live stat footer: `<N> MINUTES IN HEAVY ROTATION`, with a toggleable minimalist archival colophon legend naming the 5 ink-coded Top Artists/Albums.
+  - Landing & Studio title: `How Your Years Sounded`.
+  - Dynamic poster header: `HOW <YEAR> SOUNDED` (single year) or `THE YEARS IN SOUND` (multi-year).
+  - Live stat footer: `<PLAYS> SONGS · <MINUTES> MINUTES`, with a toggleable minimalist archival colophon legend naming the 5 ink-coded Top Artists/Albums.
   - Collapsible press ledger (`[` shortcut or header button) smoothly expands the poster into a centered gallery view.

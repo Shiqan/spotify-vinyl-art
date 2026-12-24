@@ -565,10 +565,12 @@ export function aggregatePosterData(
 
   const headerTitle =
     scope === 'all' && yearsCovered.length > 1
-      ? 'THE ARCHIVE PRESSING'
-      : `THE ${yearsCovered[0]} PRESSING`
+      ? 'THE YEARS IN SOUND'
+      : `HOW ${yearsCovered[0]} SOUNDED`
 
-  const footerSubtitle = `${totalMinutes.toLocaleString('en-US')} MINUTES IN HEAVY ROTATION`
+  const songNoun = scopedPlays.length === 1 ? 'SONG' : 'SONGS'
+  const minuteNoun = totalMinutes === 1 ? 'MINUTE' : 'MINUTES'
+  const footerSubtitle = `${scopedPlays.length.toLocaleString('en-US')} ${songNoun} · ${totalMinutes.toLocaleString('en-US')} ${minuteNoun}`
 
   return {
     theme,
