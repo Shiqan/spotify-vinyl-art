@@ -1,0 +1,1106 @@
+<script setup lang="ts">
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { getAcceptedFileExtensions } from '~/utils/adapters/registry'
+import type { NormalizedArchive } from '~/utils/adapters/types'
+import type {
+  AggregatedPosterData,
+  GroupingDimension,
+  TimeScope,
+} from '~/utils/poster/aggregate'
+import { exportHighResPosterPng } from '~/utils/poster/renderVinylPoster'
+
+const props = defineProps<{
+  archive: NormalizedArchive
+  posterData: AggregatedPosterData
+  selectedScope: TimeScope
+  selectedGrouping: GroupingDimension
+  showLegend: boolean
+  isParsing: boolean
+  parseStatusMessage: string
+  parseErrorMessage: string
+}>()
+
+const emit = defineEmits<{
+  'update:selectedScope': [scope: TimeScope]
+  'update:selectedGrouping': [grouping: GroupingDimension]
+  'update:showLegend': [show: boolean]
+  replaceFiles: [files: FileList | File[]]
+  cancelParsing: []
+  dismissError: []
+  clearData: []
+}>()
+
+const isMenuCollapsed = ref(false)
+const isExporting = ref(false)
+const exportError = ref('')
+const isDraggingReplacement = ref(false)
+let dragDepth = 0
+
+const replaceInputRef = ref<HTMLInputElement | null>(null)
+const collapseBtnRef = ref<HTMLButtonElement | null>(null)
+const expandBtnRef = ref<HTMLButtonElement | null>(null)
+const acceptedExts = getAcceptedFileExtensions()
+
+const reversedYears = computed(() => [...props.archive.availableYears].reverse())
+
+const secondDimensionLabel = computed(() =>
+  props.archive.hasAlbumMetadata ? 'Top Albums' : 'Top Tracks',
+)
+
+const activeDimensionHeading = computed(() => {
+  if (props.posterData.effectiveGrouping === 'artists') return 'Top 5 Artists'
+  if (props.posterData.effectiveGrouping === 'albums') return 'Top 5 Albums'
+  return 'Top 5 Tracks'
+})
+
+const activeErrorMessage = computed(() => exportError.value || props.parseErrorMessage)
+
+// Clear transient export errors whenever user adjusts poster parameters
+watch(
+  () => [props.selectedScope, props.selectedGrouping, props.showLegend, props.archive],
+  () => {
+    exportError.value = ''
+  },
+)
+
+function dismissAllErrors(): void {
+  exportError.value = ''
+  emit('dismissError')
+}
+
+async function toggleMenu(restoreFocus = false): Promise<void> {
+  isMenuCollapsed.value = !isMenuCollapsed.value
+  if (restoreFocus) {
+    await nextTick()
+    if (isMenuCollapsed.value) {
+      expandBtnRef.value?.focus()
+    } else {
+      collapseBtnRef.value?.focus()
+    }
+  }
+}
+
+function resetDragState(): void {
+  dragDepth = 0
+  isDraggingReplacement.value = false
+}
+
+function handleKeydown(e: KeyboardEvent): void {
+  if (e.key !== '[' || e.metaKey || e.ctrlKey || e.altKey) return
+  const target = e.target as HTMLElement | null
+  if (
+    target &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable)
+  ) {
+    return
+  }
+  e.preventDefault()
+  toggleMenu(true)
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('dragend', resetDragState)
+  window.addEventListener('blur', resetDragState)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('dragend', resetDragState)
+  window.removeEventListener('blur', resetDragState)
+})
+
+function formatDuration(minutes: number): string {
+  if (minutes >= 600) {
+    return `${(minutes / 60).toFixed(1)} hrs`
+  }
+  return `${minutes.toLocaleString('en-US')} min`
+}
+
+async function handleDownloadPng(): Promise<void> {
+  if (isExporting.value) return
+  isExporting.value = true
+  exportError.value = ''
+  try {
+    await exportHighResPosterPng(props.posterData, props.showLegend)
+  } catch (err) {
+    exportError.value =
+      err instanceof Error ? err.message : 'Could not render 300-DPI PNG.'
+  } finally {
+    isExporting.value = false
+  }
+}
+
+function triggerReplaceUpload(): void {
+  if (props.isParsing) return
+  exportError.value = ''
+  replaceInputRef.value?.click()
+}
+
+function onReplaceChange(e: Event): void {
+  const input = e.target as HTMLInputElement
+  if (input.files && input.files.length > 0) {
+    exportError.value = ''
+    emit('replaceFiles', input.files)
+    input.value = ''
+  }
+}
+
+function hasDraggedFiles(e: DragEvent): boolean {
+  return Boolean(e.dataTransfer?.types?.includes('Files'))
+}
+
+function onStudioDragEnter(e: DragEvent): void {
+  if (props.isParsing || !hasDraggedFiles(e)) return
+  dragDepth++
+  isDraggingReplacement.value = true
+}
+
+function onStudioDragOver(e: DragEvent): void {
+  if (props.isParsing || !hasDraggedFiles(e)) return
+  isDraggingReplacement.value = true
+}
+
+function onStudioDragLeave(e: DragEvent): void {
+  if (!hasDraggedFiles(e)) return
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) {
+    isDraggingReplacement.value = false
+  }
+}
+
+function onStudioDrop(e: DragEvent): void {
+  resetDragState()
+  if (props.isParsing) return
+  if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+    exportError.value = ''
+    emit('replaceFiles', e.dataTransfer.files)
+  }
+}
+</script>
+
+<template>
+  <div
+    class="studio-shell"
+    :class="{
+      'is-menu-collapsed': isMenuCollapsed,
+      'is-dragging-file': isDraggingReplacement,
+    }"
+    @dragenter.prevent="onStudioDragEnter"
+    @dragover.prevent="onStudioDragOver"
+    @dragleave.prevent="onStudioDragLeave"
+    @drop.prevent="onStudioDrop"
+  >
+    <!-- Smoothly Collapsible Archival Press Ledger Sidebar -->
+    <aside
+      id="press-ledger-panel"
+      class="press-ledger"
+      aria-label="Poster configuration"
+      :aria-hidden="isMenuCollapsed"
+      :inert="isMenuCollapsed || undefined"
+    >
+      <div class="press-ledger-inner">
+        <div class="ledger-header">
+          <div class="ledger-title-row">
+            <h1 class="ledger-title">Years in rotation</h1>
+            <div class="ledger-header-controls">
+              <ThemeToggleButton />
+              <button
+                ref="collapseBtnRef"
+                type="button"
+                class="collapse-menu-btn"
+                :aria-expanded="!isMenuCollapsed"
+                aria-controls="press-ledger-panel"
+                aria-label="Collapse options menu"
+                title="Collapse options ([)"
+                @click="toggleMenu(true)"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="1.75"
+                    y="2.25"
+                    width="12.5"
+                    height="11.5"
+                    rx="1.75"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                  />
+                  <line
+                    x1="5.75"
+                    y1="2.5"
+                    x2="5.75"
+                    y2="13.5"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                  />
+                  <path
+                    d="M10.25 6.25L8.25 8L10.25 9.75"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <p class="ledger-source tabular-nums" :title="archive.sourceLabel">
+            {{ archive.sourceLabel }}
+          </p>
+        </div>
+
+        <!-- 1. Year / Multi-Year Scope Selector -->
+        <section class="ledger-section" aria-labelledby="scope-heading">
+          <h2 id="scope-heading" class="ledger-label">Pressing period</h2>
+          <div class="year-pills" role="group" aria-labelledby="scope-heading">
+            <button
+              v-if="archive.availableYears.length > 1"
+              type="button"
+              class="pill-button"
+              :class="{ 'is-active': selectedScope === 'all' }"
+              :aria-pressed="selectedScope === 'all'"
+              @click="emit('update:selectedScope', 'all')"
+            >
+              All Years
+            </button>
+            <button
+              v-for="year in reversedYears"
+              :key="year"
+              type="button"
+              class="pill-button tabular-nums"
+              :class="{ 'is-active': selectedScope === year }"
+              :aria-pressed="selectedScope === year"
+              @click="emit('update:selectedScope', year)"
+            >
+              {{ year }}
+            </button>
+          </div>
+        </section>
+
+        <!-- 2. Top Artists vs Top Albums (or Top Tracks fallback) -->
+        <section class="ledger-section" aria-labelledby="grouping-heading">
+          <h2 id="grouping-heading" class="ledger-label">Inner groove encoding</h2>
+          <div class="segmented-toggle" role="group" aria-labelledby="grouping-heading">
+            <button
+              type="button"
+              class="segment-btn"
+              :class="{ 'is-active': selectedGrouping === 'artists' }"
+              :aria-pressed="selectedGrouping === 'artists'"
+              @click="emit('update:selectedGrouping', 'artists')"
+            >
+              Top Artists
+            </button>
+            <button
+              type="button"
+              class="segment-btn"
+              :class="{ 'is-active': selectedGrouping === 'albums' }"
+              :aria-pressed="selectedGrouping === 'albums'"
+              @click="emit('update:selectedGrouping', 'albums')"
+            >
+              {{ secondDimensionLabel }}
+            </button>
+          </div>
+        </section>
+
+        <!-- 3. Poster Colophon Legend Toggle -->
+        <section class="ledger-section" aria-labelledby="legend-heading">
+          <h2 id="legend-heading" class="ledger-label">Printed legend</h2>
+          <div class="segmented-toggle" role="group" aria-labelledby="legend-heading">
+            <button
+              type="button"
+              class="segment-btn"
+              :class="{ 'is-active': !showLegend }"
+              :aria-pressed="!showLegend"
+              @click="emit('update:showLegend', false)"
+            >
+              Minimal
+            </button>
+            <button
+              type="button"
+              class="segment-btn"
+              :class="{ 'is-active': showLegend }"
+              :aria-pressed="showLegend"
+              @click="emit('update:showLegend', true)"
+            >
+              Colophon
+            </button>
+          </div>
+        </section>
+
+        <!-- Archival Ink Key Readout (always legible in the studio ledger) -->
+        <section class="ledger-section ink-key-section" aria-labelledby="ink-key-heading">
+          <div class="ink-key-header">
+            <h2 id="ink-key-heading" class="ledger-label no-margin">
+              {{ activeDimensionHeading }}
+            </h2>
+            <span class="ledger-meta tabular-nums">
+              {{ posterData.totalPlays.toLocaleString('en-US') }} plays
+            </span>
+          </div>
+
+          <ol v-if="posterData.topEntities.length > 0" class="ink-key-list">
+            <li
+              v-for="entity in posterData.topEntities"
+              :key="entity.key"
+              class="ink-key-item"
+            >
+              <span
+                class="ink-swatch"
+                :style="{ backgroundColor: entity.colorHex }"
+                :title="entity.inkName"
+              />
+              <div class="ink-entity-copy">
+                <span class="ink-entity-name" :title="entity.label">{{ entity.label }}</span>
+                <span v-if="entity.sublabel" class="ink-entity-sub" :title="entity.sublabel">
+                  {{ entity.sublabel }}
+                </span>
+              </div>
+              <span class="ink-entity-time tabular-nums">
+                {{ formatDuration(entity.minutes) }}
+              </span>
+            </li>
+          </ol>
+
+          <p v-else class="empty-period-note">
+            No qualifying plays recorded in this period.
+          </p>
+        </section>
+
+        <!-- Export & Archive Actions -->
+        <div class="ledger-actions">
+          <button
+            type="button"
+            class="export-btn"
+            :disabled="isExporting || isParsing"
+            @click="handleDownloadPng"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <path
+                d="M8 2.25V10.25M8 10.25L4.75 7M8 10.25L11.25 7M2.75 13H13.25"
+                stroke="currentColor"
+                stroke-width="1.25"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span>
+              {{ isExporting ? 'Pressing 300-DPI PNG…' : 'Download 300-DPI PNG' }}
+            </span>
+          </button>
+
+          <p class="export-spec tabular-nums">
+            3600 × 4800 px · 12 × 16″ archival print
+          </p>
+
+          <Transition name="studio-feedback">
+            <div v-if="isParsing && parseStatusMessage" class="studio-status-row">
+              <span class="studio-status tabular-nums" aria-live="polite">
+                {{ parseStatusMessage }}
+              </span>
+              <button
+                type="button"
+                class="text-action-btn danger-subtle"
+                @click="emit('cancelParsing')"
+              >
+                Cancel
+              </button>
+            </div>
+          </Transition>
+
+          <Transition name="studio-feedback">
+            <div v-if="activeErrorMessage" class="studio-error-row" role="alert">
+              <p class="export-error">{{ activeErrorMessage }}</p>
+              <button
+                type="button"
+                class="dismiss-studio-error-btn"
+                aria-label="Dismiss notice"
+                @click="dismissAllErrors"
+              >
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path
+                    d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          </Transition>
+
+          <div class="secondary-actions">
+            <input
+              ref="replaceInputRef"
+              type="file"
+              class="visually-hidden"
+              multiple
+              :accept="acceptedExts"
+              @change="onReplaceChange"
+            />
+            <button
+              type="button"
+              class="text-action-btn"
+              :disabled="isParsing"
+              @click="triggerReplaceUpload"
+            >
+              {{ isDraggingReplacement ? 'Drop archive to load' : 'Upload new archive' }}
+            </button>
+            <span class="action-dot" aria-hidden="true">·</span>
+            <button
+              type="button"
+              class="text-action-btn danger-subtle"
+              :disabled="isParsing"
+              @click="emit('clearData')"
+            >
+              {{ archive.isDemo ? 'Exit demo' : 'Clear data' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Poster Exhibition Table -->
+    <main class="poster-exhibition">
+      <!-- Discreet Archival Controls when Menu is Collapsed -->
+      <Transition name="floating-bar">
+        <div v-if="isMenuCollapsed" class="collapsed-floating-bar">
+          <button
+            ref="expandBtnRef"
+            type="button"
+            class="expand-menu-pill"
+            :aria-expanded="!isMenuCollapsed"
+            aria-controls="press-ledger-panel"
+            title="Expand options ([)"
+            @click="toggleMenu(true)"
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 16 16"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <rect
+                x="1.75"
+                y="2.25"
+                width="12.5"
+                height="11.5"
+                rx="1.75"
+                stroke="currentColor"
+                stroke-width="1.2"
+              />
+              <line
+                x1="5.75"
+                y1="2.5"
+                x2="5.75"
+                y2="13.5"
+                stroke="currentColor"
+                stroke-width="1.2"
+              />
+              <path
+                d="M8.5 6.25L10.5 8L8.5 9.75"
+                stroke="currentColor"
+                stroke-width="1.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span>Options</span>
+          </button>
+
+          <ThemeToggleButton floating />
+        </div>
+      </Transition>
+
+      <div class="poster-frame-holder">
+        <PosterCanvasStage
+          :data="posterData"
+          :show-legend="showLegend"
+        />
+        <p class="inspection-hint">
+          Hover or tap any ring or groove on the record to inspect its meaning
+        </p>
+      </div>
+    </main>
+  </div>
+</template>
+
+<style scoped>
+.studio-shell {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 336px 1fr;
+  background-color: var(--bg-paper);
+  transition:
+    grid-template-columns 0.38s var(--ease-out-expo),
+    background-color 0.22s var(--ease-out-expo);
+}
+
+.studio-shell.is-menu-collapsed {
+  grid-template-columns: 0px 1fr;
+}
+
+.studio-shell.is-dragging-file {
+  outline: 2px dashed var(--accent-terracotta);
+  outline-offset: -10px;
+}
+
+.press-ledger {
+  overflow: hidden;
+  border-right: 1px solid var(--border-hairline);
+  background-color: var(--bg-paper);
+  transition:
+    border-color 0.3s var(--ease-out-expo),
+    background-color 0.22s var(--ease-out-expo);
+}
+
+.studio-shell.is-menu-collapsed .press-ledger {
+  border-right-color: transparent;
+  pointer-events: none;
+}
+
+.press-ledger-inner {
+  width: 336px;
+  min-width: 336px;
+  min-height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 32px 28px;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 0.26s var(--ease-out-expo),
+    transform 0.36s var(--ease-out-expo);
+}
+
+.studio-shell.is-menu-collapsed .press-ledger-inner {
+  opacity: 0;
+  transform: translateX(-24px);
+}
+
+.ledger-header {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.ledger-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.ledger-header-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ledger-title {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1.85rem;
+  line-height: 1.1;
+  margin: 0;
+  color: var(--ink-primary);
+}
+
+.collapse-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color 0.18s var(--ease-out-expo),
+    border-color 0.18s var(--ease-out-expo),
+    background-color 0.18s var(--ease-out-expo);
+}
+
+.collapse-menu-btn:hover {
+  color: var(--ink-primary);
+  border-color: var(--ink-muted);
+  background-color: var(--surface-hover-subtle);
+}
+
+.collapsed-floating-bar {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.floating-bar-enter-active,
+.floating-bar-leave-active {
+  transition:
+    opacity 0.26s var(--ease-out-expo),
+    transform 0.26s var(--ease-out-expo);
+}
+
+.floating-bar-enter-from,
+.floating-bar-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.expand-menu-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background-color: var(--bg-paper);
+  box-shadow: var(--shadow-soft);
+  font-size: 0.84375rem;
+  color: var(--ink-primary);
+  cursor: pointer;
+  transition:
+    border-color 0.18s var(--ease-out-expo),
+    background-color 0.18s var(--ease-out-expo);
+}
+
+.expand-menu-pill:hover {
+  border-color: var(--ink-muted);
+  background-color: var(--bg-paper-elevated);
+}
+
+.ledger-source {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-section {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.ledger-label {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin: 0 0 10px 0;
+}
+
+.ledger-label.no-margin {
+  margin: 0;
+}
+
+.year-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pill-button {
+  min-height: 32px;
+  padding: 5px 11px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background-color: transparent;
+  font-size: 0.84375rem;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.18s var(--ease-out-expo),
+    color 0.18s var(--ease-out-expo),
+    border-color 0.18s var(--ease-out-expo);
+}
+
+.pill-button:hover {
+  color: var(--ink-primary);
+  border-color: var(--ink-muted);
+}
+
+.pill-button.is-active {
+  background-color: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--bg-paper);
+}
+
+.segmented-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--border-control);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.segment-btn {
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 0.84375rem;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.18s var(--ease-out-expo),
+    color 0.18s var(--ease-out-expo);
+}
+
+.segment-btn:hover {
+  color: var(--ink-primary);
+}
+
+.segment-btn.is-active {
+  background-color: var(--ink-primary);
+  color: var(--bg-paper);
+}
+
+.ink-key-section {
+  flex: 1;
+}
+
+.ink-key-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.ledger-meta {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.ink-key-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ink-key-item {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 0.875rem;
+}
+
+.ink-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  transform: translateY(-1px);
+  transition: background-color 0.22s var(--ease-out-expo);
+}
+
+.ink-entity-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ink-entity-name {
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ink-entity-sub {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ink-entity-time {
+  font-size: 0.78125rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.empty-period-note {
+  margin: 0;
+  font-size: 0.84375rem;
+  color: var(--ink-muted);
+}
+
+.ledger-actions {
+  padding-top: 20px;
+}
+
+.export-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 16px;
+  border: 1px solid var(--ink-primary);
+  border-radius: 8px;
+  background-color: var(--ink-primary);
+  color: var(--bg-paper);
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease-out-expo),
+    border-color 0.2s var(--ease-out-expo),
+    opacity 0.2s var(--ease-out-expo);
+}
+
+.export-btn:hover:not(:disabled) {
+  background-color: var(--accent-terracotta);
+  border-color: var(--accent-terracotta);
+}
+
+.export-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.export-spec {
+  margin: 8px 0 0 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.studio-status-row {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.studio-status {
+  font-size: 0.8125rem;
+  color: var(--ink-primary);
+}
+
+.studio-error-row {
+  margin-top: 8px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+}
+
+.export-error {
+  margin: 0;
+  text-align: left;
+  font-size: 0.8125rem;
+  line-height: 1.42;
+  color: var(--accent-terracotta);
+}
+
+.dismiss-studio-error-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dismiss-studio-error-btn:hover {
+  color: var(--ink-primary);
+  background-color: var(--surface-hover-subtle);
+}
+
+.studio-feedback-enter-active,
+.studio-feedback-leave-active {
+  transition:
+    opacity 0.22s var(--ease-out-expo),
+    transform 0.22s var(--ease-out-expo);
+}
+
+.studio-feedback-enter-from,
+.studio-feedback-leave-to {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+
+.secondary-actions {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.text-action-btn {
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--border-control);
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+  transition:
+    color 0.18s var(--ease-out-expo),
+    text-decoration-color 0.18s var(--ease-out-expo);
+}
+
+.text-action-btn:hover {
+  color: var(--ink-primary);
+  text-decoration-color: var(--ink-primary);
+}
+
+.text-action-btn.danger-subtle:hover {
+  color: var(--accent-terracotta);
+  text-decoration-color: var(--accent-terracotta);
+}
+
+.action-dot {
+  color: var(--border-control);
+}
+
+.poster-exhibition {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 40px;
+  min-height: 100dvh;
+}
+
+.poster-frame-holder {
+  width: min(100%, calc((100dvh - 84px) * 0.75));
+  max-width: 780px;
+}
+
+.inspection-hint {
+  margin: 10px 0 0 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 960px) {
+  .studio-shell,
+  .studio-shell.is-menu-collapsed {
+    grid-template-columns: 1fr;
+  }
+
+  .poster-exhibition {
+    order: -1;
+    min-height: auto;
+    padding: 24px 18px 16px;
+    transition: padding-top 0.3s var(--ease-out-expo);
+  }
+
+  .studio-shell.is-menu-collapsed .poster-exhibition {
+    padding-top: 62px;
+  }
+
+  .collapsed-floating-bar {
+    top: 14px;
+    left: 18px;
+  }
+
+  .poster-frame-holder {
+    width: 100%;
+    max-width: 540px;
+  }
+
+  .press-ledger {
+    display: grid;
+    grid-template-rows: 1fr;
+    border-right: 0;
+    border-top: 1px solid var(--border-hairline);
+    transition:
+      grid-template-rows 0.36s var(--ease-out-expo),
+      border-color 0.3s var(--ease-out-expo),
+      background-color 0.22s var(--ease-out-expo);
+  }
+
+  .studio-shell.is-menu-collapsed .press-ledger {
+    grid-template-rows: 0fr;
+    border-top-color: transparent;
+  }
+
+  .press-ledger-inner {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    padding: 24px 20px 36px;
+    transform: translateY(0);
+    transition:
+      padding 0.36s var(--ease-out-expo),
+      opacity 0.26s var(--ease-out-expo),
+      transform 0.36s var(--ease-out-expo);
+  }
+
+  .studio-shell.is-menu-collapsed .press-ledger-inner {
+    padding-top: 0;
+    padding-bottom: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@media (max-width: 640px) {
+  .collapse-menu-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .expand-menu-pill {
+    height: 40px;
+    padding: 0 15px;
+  }
+
+  .pill-button,
+  .segment-btn {
+    min-height: 38px;
+  }
+}
+</style>

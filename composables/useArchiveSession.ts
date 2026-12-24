@@ -1,0 +1,296 @@
+import { ref, computed, shallowRef } from 'vue'
+import { createDemoArchive } from '~/utils/adapters/demo'
+import {
+  getRegisteredAdapters,
+  parseFilesWithAdapters,
+} from '~/utils/adapters/registry'
+import { AdapterParseError, type NormalizedArchive } from '~/utils/adapters/types'
+import {
+  DEFAULT_FILE_READ_TIMEOUT_MS,
+  validateCandidateFiles,
+  withParseTimeout,
+} from '~/utils/adapters/uploadGuard'
+import {
+  aggregatePosterData,
+  pickDefaultYear,
+  type AggregatedPosterData,
+  type GroupingDimension,
+  type TimeScope,
+} from '~/utils/poster/aggregate'
+import {
+  clearArchiveCache,
+  loadArchiveFromCache,
+  saveArchiveToCache,
+} from '~/utils/storage/archiveStore'
+import { useThemeMode } from '~/composables/useThemeMode'
+import type { WorkerParseRequest, WorkerParseResponse } from '~/workers/parseArchive.worker'
+
+const activeArchive = shallowRef<NormalizedArchive | null>(null)
+const selectedScope = ref<TimeScope>(2026)
+const selectedGrouping = ref<GroupingDimension>('artists')
+const showLegend = ref<boolean>(false)
+
+const isParsing = ref<boolean>(false)
+const parseStatusMessage = ref<string>('')
+const parseErrorMessage = ref<string>('')
+
+let activeParseGeneration = 0
+let currentWorker: Worker | null = null
+
+export { pickDefaultYear }
+
+function terminateCurrentWorker(): void {
+  if (currentWorker) {
+    currentWorker.terminate()
+    currentWorker = null
+  }
+}
+
+function applyLoadedArchive(archive: NormalizedArchive): void {
+  activeArchive.value = archive
+  selectedScope.value = pickDefaultYear(archive)
+  selectedGrouping.value = 'artists'
+  parseErrorMessage.value = ''
+}
+
+async function readFilesWithGuard(
+  files: File[],
+  heartbeat: () => void,
+): Promise<{ name: string; buffer: ArrayBuffer }[]> {
+  const results: { name: string; buffer: ArrayBuffer }[] = []
+  for (const file of files) {
+    if (file.size === 0) continue
+    try {
+      const buffer = await file.arrayBuffer()
+      heartbeat()
+      results.push({ name: file.name, buffer })
+    } catch {
+      throw new AdapterParseError(
+        `Could not read “${file.name}”. Make sure the file is downloaded locally on your device (not a folder or offline cloud placeholder) and try again.`,
+      )
+    }
+  }
+  return results
+}
+
+export function useArchiveSession() {
+  const { resolvedTheme } = useThemeMode()
+
+  const posterData = computed<AggregatedPosterData | null>(() => {
+    if (!activeArchive.value) return null
+    return aggregatePosterData(
+      activeArchive.value,
+      selectedScope.value,
+      selectedGrouping.value,
+      resolvedTheme.value,
+    )
+  })
+
+  async function hydrateFromIndexedDB(): Promise<void> {
+    if (typeof window === 'undefined') return
+    const cached = await loadArchiveFromCache()
+    if (cached) {
+      applyLoadedArchive(cached)
+    }
+  }
+
+  function cancelParsing(showNotice = true): void {
+    if (!isParsing.value) return
+    activeParseGeneration++
+    terminateCurrentWorker()
+    isParsing.value = false
+    parseStatusMessage.value = ''
+    if (showNotice) {
+      parseErrorMessage.value = 'Upload cancelled.'
+    }
+  }
+
+  function dismissParseError(): void {
+    parseErrorMessage.value = ''
+  }
+
+  async function parseUploadedFiles(fileList: FileList | File[]): Promise<void> {
+    const files = Array.from(fileList)
+    if (files.length === 0) return
+
+    // Cancel any in-flight worker from an earlier drop so stale results never win
+    const generation = ++activeParseGeneration
+    terminateCurrentWorker()
+
+    parseErrorMessage.value = ''
+    isParsing.value = true
+    parseStatusMessage.value = 'Inspecting selected archive…'
+
+    try {
+      const acceptedExts = getRegisteredAdapters().flatMap((a) => a.acceptedExtensions)
+      validateCandidateFiles(
+        files.map((f) => ({ name: f.name, size: f.size })),
+        acceptedExts,
+      )
+
+      const matchingFiles = files.filter((f) => {
+        const lower = f.name.toLowerCase()
+        return acceptedExts.some((ext) => lower.endsWith(ext.toLowerCase())) && f.size > 0
+      })
+
+      parseStatusMessage.value = 'Reading archive locally…'
+
+      const buffers = await withParseTimeout(
+        (heartbeat) => readFilesWithGuard(matchingFiles, heartbeat),
+        {
+          inactivityMs: DEFAULT_FILE_READ_TIMEOUT_MS,
+          maxTotalMs: DEFAULT_FILE_READ_TIMEOUT_MS * 2,
+          timeoutMessage:
+            'Reading the file timed out. Make sure the archive is stored locally on your device (not waiting on cloud sync) and try again.',
+        },
+      )
+
+      if (generation !== activeParseGeneration) return
+
+      const archive = await withParseTimeout(
+        (heartbeat) =>
+          runWorkerOrFallback(buffers, (msg) => {
+            heartbeat()
+            if (generation === activeParseGeneration) {
+              parseStatusMessage.value = msg
+            }
+          }),
+        {
+          onTimeout: () => {
+            terminateCurrentWorker()
+          },
+        },
+      )
+
+      if (generation !== activeParseGeneration) return
+
+      applyLoadedArchive(archive)
+      await saveArchiveToCache(archive)
+    } catch (err) {
+      if (generation !== activeParseGeneration) return
+      parseErrorMessage.value =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Expected Streaming_History_Audio_*.json or your Spotify ZIP.'
+    } finally {
+      if (generation === activeParseGeneration) {
+        isParsing.value = false
+        parseStatusMessage.value = ''
+      }
+    }
+  }
+
+  function loadDemoData(): void {
+    cancelParsing(false)
+    parseErrorMessage.value = ''
+    const demo = createDemoArchive()
+    applyLoadedArchive(demo)
+  }
+
+  async function clearSessionData(): Promise<void> {
+    cancelParsing(false)
+    const wasDemo = Boolean(activeArchive.value?.isDemo)
+    activeArchive.value = null
+    parseErrorMessage.value = ''
+
+    if (wasDemo) {
+      // Exiting demo mode should not destroy a real user archive cached in IndexedDB
+      const cached = await loadArchiveFromCache()
+      if (cached) {
+        applyLoadedArchive(cached)
+      }
+      return
+    }
+
+    await clearArchiveCache()
+  }
+
+  return {
+    activeArchive,
+    selectedScope,
+    selectedGrouping,
+    showLegend,
+    posterData,
+    isParsing,
+    parseStatusMessage,
+    parseErrorMessage,
+    hydrateFromIndexedDB,
+    parseUploadedFiles,
+    cancelParsing,
+    dismissParseError,
+    loadDemoData,
+    clearSessionData,
+  }
+}
+
+function runWorkerOrFallback(
+  files: { name: string; buffer: ArrayBuffer }[],
+  onStatus: (message: string) => void,
+): Promise<NormalizedArchive> {
+  if (typeof Worker !== 'undefined') {
+    return new Promise<NormalizedArchive>((resolve, reject) => {
+      let worker: Worker
+      try {
+        worker = new Worker(
+          new URL('../workers/parseArchive.worker.ts', import.meta.url),
+          { type: 'module' },
+        )
+        currentWorker = worker
+      } catch {
+        // Fallback if browser restricts module worker instantiation
+        parseFilesWithAdapters(
+          files.map((f) => ({ name: f.name, data: new Uint8Array(f.buffer) })),
+          (p) => onStatus(p.message),
+        )
+          .then(resolve)
+          .catch(reject)
+        return
+      }
+
+      worker.onmessage = (e: MessageEvent<WorkerParseResponse>) => {
+        const res = e.data
+        if (res.type === 'progress') {
+          onStatus(res.progress.message)
+        } else if (res.type === 'success') {
+          if (currentWorker === worker) currentWorker = null
+          worker.terminate()
+          resolve(res.archive)
+        } else if (res.type === 'error') {
+          if (currentWorker === worker) currentWorker = null
+          worker.terminate()
+          reject(new AdapterParseError(res.message))
+        }
+      }
+
+      worker.onmessageerror = () => {
+        if (currentWorker === worker) currentWorker = null
+        worker.terminate()
+        reject(
+          new AdapterParseError(
+            'Could not transfer parsed archive from background worker. Try dropping fewer JSON files at once.',
+          ),
+        )
+      }
+
+      worker.onerror = (event) => {
+        if (currentWorker === worker) currentWorker = null
+        worker.terminate()
+        const detail = event.message ? ` (${event.message})` : ''
+        reject(
+          new AdapterParseError(
+            `Background parser encountered an unexpected error${detail}. Try unzipping and dropping Streaming_History_Audio_*.json directly.`,
+          ),
+        )
+      }
+
+      const transferables = files.map((f) => f.buffer)
+      const req: WorkerParseRequest = { type: 'parse', files }
+      worker.postMessage(req, transferables)
+    })
+  }
+
+  return parseFilesWithAdapters(
+    files.map((f) => ({ name: f.name, data: new Uint8Array(f.buffer) })),
+    (p) => onStatus(p.message),
+  )
+}
