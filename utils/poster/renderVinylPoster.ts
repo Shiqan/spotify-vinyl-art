@@ -11,6 +11,7 @@ import {
   type PosterDiscGeometry,
 } from './layout'
 import {
+  adjustHexLuminance,
   getPosterPalette,
   hexToRgba,
   type PosterColorPalette,
@@ -174,8 +175,9 @@ export function renderVinylArtwork(
   drawTopEntityGrooves(ctx, palette, data, cx, cy, discRadius, unit, hairline)
   drawPeakBarcodeRing(ctx, palette, data, cx, cy, discRadius, unit, hairline)
   drawRulerAndCrown(ctx, palette, data, cx, cy, discRadius, hairline)
+  drawDebutDiamonds(ctx, palette, data, cx, cy, discRadius, unit, hairline)
   drawEraTransitionHatches(ctx, palette, data, cx, cy, discRadius, unit, hairline)
-  drawContributionDotMatrix(ctx, palette, data, cx, cy, discRadius, unit)
+  drawContributionDotMatrix(ctx, palette, data, cx, cy, discRadius, unit, theme)
 
   if (includeText) {
     drawPerimeterCalendar(ctx, palette, data, cx, cy, discRadius, unit)
@@ -612,6 +614,41 @@ function drawRulerAndCrown(
   ctx.restore()
 }
 
+function drawDebutDiamonds(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  unit: number,
+  hairline: number,
+): void {
+  if (!data.topEntityDebuts || data.topEntityDebuts.length === 0) return
+  ctx.save()
+  const rulerR = R * 0.768
+  const size = Math.max(2.6, 3.3 * unit)
+
+  for (const debut of data.topEntityDebuts) {
+    const theta = fracToRad(debut.angleFrac)
+    const dx = cx + Math.cos(theta) * rulerR
+    const dy = cy + Math.sin(theta) * rulerR
+
+    ctx.save()
+    ctx.translate(dx, dy)
+    ctx.rotate(theta + Math.PI / 4)
+    ctx.beginPath()
+    ctx.rect(-size / 2, -size / 2, size, size)
+    ctx.fillStyle = debut.colorHex
+    ctx.fill()
+    ctx.strokeStyle = palette.paper
+    ctx.lineWidth = hairline * 0.9
+    ctx.stroke()
+    ctx.restore()
+  }
+  ctx.restore()
+}
+
 function drawEraTransitionHatches(
   ctx: CanvasRenderingContext2D,
   palette: PosterColorPalette,
@@ -660,6 +697,7 @@ function drawContributionDotMatrix(
   cy: number,
   R: number,
   unit: number,
+  theme: PosterTheme,
 ): void {
   ctx.save()
   const dotOuterR = R * DISC_RINGS.dotOuter
@@ -690,10 +728,28 @@ function drawContributionDotMatrix(
 
     const rDot = minActiveRadius + (maxDotRadius - minActiveRadius) * cell.intensity
     const alpha = 0.38 + 0.52 * cell.intensity
+    // Deepen pigment luminance on p80+ cells so high-volume days stay crisp without oversized blobs
+    const inkHex =
+      cell.intensity > 0.78
+        ? adjustHexLuminance(cell.colorHex, theme === 'dark' ? 1.16 : 0.78)
+        : cell.colorHex
+
+    if (cell.isPeakDay) {
+      for (const [mult, haloAlpha] of [
+        [1.48, 0.42],
+        [1.92, 0.18],
+      ] as const) {
+        ctx.beginPath()
+        ctx.arc(px, py, rDot * mult, 0, Math.PI * 2)
+        ctx.strokeStyle = hexToRgba(inkHex, haloAlpha)
+        ctx.lineWidth = Math.max(0.6, 0.75 * unit)
+        ctx.stroke()
+      }
+    }
 
     ctx.beginPath()
     ctx.arc(px, py, rDot, 0, Math.PI * 2)
-    ctx.fillStyle = hexToRgba(cell.colorHex, alpha)
+    ctx.fillStyle = hexToRgba(inkHex, alpha)
     ctx.fill()
   }
   ctx.restore()

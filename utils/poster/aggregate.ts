@@ -36,6 +36,8 @@ export interface DotCell {
   dominantTopRankIndex: number
   /** Resolved fill color hex */
   colorHex: string
+  /** True for the top 3 highest-minute listening days in the scoped period */
+  isPeakDay?: boolean
 }
 
 export interface AngularBucket {
@@ -95,6 +97,8 @@ export interface AggregatedPosterData {
   perimeterMarkers: PerimeterMarker[]
   /** Normalized [0..1] angles marking year boundaries and sustained Top-5 crown shifts */
   eraTransitionFracs: number[]
+  /** First-ever play angle within the scoped period for each Top-5 entity */
+  topEntityDebuts: { rankIdx: number; angleFrac: number; colorHex: string }[]
 }
 
 const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
@@ -226,6 +230,7 @@ export function aggregatePosterData(
     .slice(0, 5)
 
   const topKeyToIndex = new Map<string, number>()
+  const topFirstPlayTs = new Map<number, number>()
   const topEntities: RankedEntity[] = sortedEntities.map(([key, info], idx) => {
     topKeyToIndex.set(key, idx)
     const ink = topFiveInks[idx]!
@@ -344,6 +349,12 @@ export function aggregatePosterData(
 
     const { key } = entityKeyAndLabels(p, effectiveGrouping)
     const topIdx = topKeyToIndex.get(key) ?? -1
+    if (topIdx >= 0) {
+      const prevTs = topFirstPlayTs.get(topIdx)
+      if (prevTs === undefined || p.ts < prevTs) {
+        topFirstPlayTs.set(topIdx, p.ts)
+      }
+    }
 
     const cell = cellAccums[col * 7 + wd]!
     cell.ms += p.msPlayed
@@ -404,6 +415,16 @@ export function aggregatePosterData(
       colorHex,
     }
   })
+
+  // Mark top 3 peak listening days with concentric halo indicators
+  const topPeakIndices = dotMatrix
+    .map((cell, idx) => ({ idx, minutes: cell.minutes }))
+    .filter((item) => item.minutes > 0)
+    .sort((a, b) => b.minutes - a.minutes)
+    .slice(0, 3)
+  for (const peak of topPeakIndices) {
+    dotMatrix[peak.idx]!.isPeakDay = true
+  }
 
   // Normalize angular buckets
   const bucketTotalP95 = percentile95(bucketAccums.map((b) => b.totalMs / 60_000))
@@ -600,6 +621,18 @@ export function aggregatePosterData(
   const minuteNoun = totalMinutes === 1 ? 'MINUTE' : 'MINUTES'
   const footerSubtitle = `${scopedPlays.length.toLocaleString('en-US')} ${songNoun} · ${totalMinutes.toLocaleString('en-US')} ${minuteNoun}`
 
+  const topEntityDebuts = topEntities
+    .map((entity, rankIdx) => {
+      const firstTs = topFirstPlayTs.get(rankIdx)
+      if (firstTs === undefined) return null
+      const angleFrac = Math.max(
+        0.002,
+        Math.min(0.998, (firstTs - rangeStart.getTime()) / rangeSpanMs),
+      )
+      return { rankIdx, angleFrac, colorHex: entity.colorHex }
+    })
+    .filter((d): d is { rankIdx: number; angleFrac: number; colorHex: string } => d !== null)
+
   return {
     theme,
     scope,
@@ -621,5 +654,6 @@ export function aggregatePosterData(
     barcodePulses,
     perimeterMarkers,
     eraTransitionFracs,
+    topEntityDebuts,
   }
 }

@@ -90,3 +90,14 @@ export function hexToRgba(hex: string, alpha: number): string {
   const clamped = Math.max(0, Math.min(1, alpha))
   return `rgba(${r}, ${g}, ${b}, ${clamped.toFixed(4)})`
 }
+
+/**
+ * Shift a hex color's luminance by `factor` (< 1 deepens ink on light paper; > 1 brightens on dark stock).
+ */
+export function adjustHexLuminance(hex: string, factor: number): string {
+  const clean = hex.replace('#', '')
+  const r = Math.max(0, Math.min(255, Math.round(Number.parseInt(clean.slice(0, 2), 16) * factor)))
+  const g = Math.max(0, Math.min(255, Math.round(Number.parseInt(clean.slice(2, 4), 16) * factor)))
+  const b = Math.max(0, Math.min(255, Math.round(Number.parseInt(clean.slice(4, 6), 16) * factor)))
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`
+}
