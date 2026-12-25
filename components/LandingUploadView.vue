@@ -81,6 +81,16 @@ function onPageDrop(e: DragEvent): void {
     emit('filesSelected', e.dataTransfer.files)
   }
 }
+
+function onDropzonePointerEnter(e: PointerEvent): void {
+  if (e.pointerType === 'touch') return
+  isDropzoneHovered.value = true
+}
+
+function onDropzonePointerLeave(e: PointerEvent): void {
+  if (e.pointerType === 'touch') return
+  isDropzoneHovered.value = false
+}
 </script>
 
 <template>
@@ -121,8 +131,8 @@ function onPageDrop(e: DragEvent): void {
           @click="openFilePicker"
           @keydown.enter.prevent="openFilePicker"
           @keydown.space.prevent="openFilePicker"
-          @mouseenter="isDropzoneHovered = true"
-          @mouseleave="isDropzoneHovered = false"
+          @pointerenter="onDropzonePointerEnter"
+          @pointerleave="onDropzonePointerLeave"
         >
           <input
             ref="fileInputRef"
@@ -435,6 +445,7 @@ function onPageDrop(e: DragEvent): void {
   font-size: 0.8125rem;
   color: var(--ink-muted);
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .drop-zone-sub code,
@@ -664,8 +675,8 @@ function onPageDrop(e: DragEvent): void {
 
 @media (max-width: 899px) {
   .landing-theme-slot {
-    top: 16px;
-    right: 18px;
+    top: max(16px, env(safe-area-inset-top));
+    right: max(18px, env(safe-area-inset-right));
   }
 
   .landing-shell {
@@ -676,13 +687,48 @@ function onPageDrop(e: DragEvent): void {
 
   .editorial-column {
     justify-content: center;
-    padding: 44px 24px 28px;
+    padding: calc(max(16px, env(safe-area-inset-top)) + 44px) 24px 28px;
   }
 
   .preview-column {
     height: 290px;
     align-items: flex-start;
     border-top: 1px solid var(--border-hairline);
+  }
+}
+
+@media (max-width: 640px) {
+  .editorial-column {
+    padding: calc(max(16px, env(safe-area-inset-top)) + 42px) 20px 24px;
+  }
+
+  .hero-lead {
+    font-size: 1rem;
+    margin-bottom: 24px;
+  }
+
+  .drop-zone {
+    min-height: 148px;
+    padding: 22px 18px;
+  }
+
+  .demo-button,
+  .archive-guide-toggle {
+    min-height: 44px;
+  }
+
+  .cancel-parse-btn {
+    min-height: 36px;
+    padding: 6px 14px;
+  }
+
+  .dismiss-error-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .preview-column {
+    height: 240px;
   }
 }
 </style>

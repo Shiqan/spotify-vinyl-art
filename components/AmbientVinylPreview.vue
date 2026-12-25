@@ -176,4 +176,16 @@ onBeforeUnmount(() => {
     margin-top: 12px;
   }
 }
+
+@media (max-width: 640px) {
+  .ambient-disc-stage {
+    height: 240px;
+  }
+
+  .ambient-disc-rotor {
+    width: min(118vw, 480px);
+    height: min(118vw, 480px);
+    margin-top: 10px;
+  }
+}
 </style>

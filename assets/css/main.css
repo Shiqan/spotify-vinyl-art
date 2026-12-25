@@ -101,6 +101,8 @@ html {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   text-rendering: optimizeLegibility;
   caret-color: var(--accent-terracotta);
   scrollbar-color: var(--border-control) var(--bg-paper);
@@ -167,6 +169,13 @@ select,
 input {
   font: inherit;
   color: inherit;
+}
+
+button,
+a,
+[role='button'] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .tabular-nums {
