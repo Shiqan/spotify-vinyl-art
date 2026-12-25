@@ -263,7 +263,7 @@ export function hitTestPosterPoint(
       zoneTag: `Groove #${entity.rank} · ${entity.inkName} Ink`,
       title: titleSuffix,
       metric: `${formatMinutesReadable(entity.minutes)} total (${sharePct}%) · ${formatMinutesReadable(bucketMins)} in ${periodLabel}`,
-      explanation: `Each Top-5 ${noun} owns a concentric vinyl band (#1 outer Ochre → #5 inner Charcoal). Band width and etched micro-grooves rise with listening time.`,
+      explanation: `Each Top-5 ${noun} owns a concentric vinyl band (#1 outer ${topFiveInks[0]!.name} → #5 inner ${topFiveInks[4]!.name}). Band width and etched micro-grooves rise with listening time.`,
       accentColor: entity.colorHex,
       highlight: {
         innerR: R * groove.inner,

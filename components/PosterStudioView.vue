@@ -44,6 +44,8 @@ const isMenuCollapsed = ref(false)
 const isExporting = ref(false)
 const isExportingSvg = ref(false)
 const exportError = ref('')
+const exportSuccess = ref('')
+const isConfirmingClear = ref(false)
 const isTimelinePlaying = ref(false)
 const sweepAngleFrac = ref<number | null>(null)
 const hoveredRankIdx = ref<number | null>(null)
@@ -51,6 +53,8 @@ const pinnedRankIdx = ref<number | null>(null)
 let sweepRafId: number | null = null
 let sweepStepTimerId: number | null = null
 let sweepLastMs = 0
+let clearConfirmTimerId: number | null = null
+let exportSuccessTimerId: number | null = null
 
 const {
   isDraggingOver,
@@ -77,6 +81,24 @@ const expandBtnRef = ref<HTMLButtonElement | null>(null)
 const acceptedExts = getAcceptedFileExtensions()
 
 const reversedYears = computed(() => [...props.archive.availableYears].reverse())
+const useCompactYearSelect = computed(() => props.archive.availableYears.length > 4)
+const selectedYearValue = computed(() =>
+  typeof props.selectedScope === 'number' ? String(props.selectedScope) : '',
+)
+
+const stockLabel = computed(() =>
+  props.posterData.theme === 'dark' ? 'Obsidian' : 'Cream',
+)
+
+const legendModeHint = computed(() => {
+  if (props.legendMode === 'minimal') {
+    return 'Try Annotated to reveal ring callouts & listening gauges.'
+  }
+  if (props.legendMode === 'colophon') {
+    return 'Prints the Top-5 ink key beneath the stat footer.'
+  }
+  return 'Includes ring callouts, fingerprint gauges & peak sparkline.'
+})
 
 const secondDimensionLabel = computed(() =>
   props.archive.hasAlbumMetadata ? 'Top Albums' : 'Top Tracks',
@@ -101,11 +123,57 @@ watch(
   ],
   () => {
     exportError.value = ''
+    exportSuccess.value = ''
+    cancelClearConfirm()
     hoveredRankIdx.value = null
     pinnedRankIdx.value = null
     stopTimelineSweep()
   },
 )
+
+function onYearSelectChange(e: Event): void {
+  const val = (e.target as HTMLSelectElement).value
+  if (!val) return
+  const parsed = Number.parseInt(val, 10)
+  if (!Number.isNaN(parsed)) {
+    emit('update:selectedScope', parsed)
+  }
+}
+
+function showExportSuccess(message: string): void {
+  exportSuccess.value = message
+  if (exportSuccessTimerId !== null) {
+    window.clearTimeout(exportSuccessTimerId)
+  }
+  exportSuccessTimerId = window.setTimeout(() => {
+    exportSuccess.value = ''
+    exportSuccessTimerId = null
+  }, 3500)
+}
+
+function cancelClearConfirm(): void {
+  isConfirmingClear.value = false
+  if (clearConfirmTimerId !== null) {
+    window.clearTimeout(clearConfirmTimerId)
+    clearConfirmTimerId = null
+  }
+}
+
+function handleClearDataClick(): void {
+  if (props.archive.isDemo) {
+    emit('clearData')
+    return
+  }
+  if (isConfirmingClear.value) {
+    cancelClearConfirm()
+    emit('clearData')
+    return
+  }
+  isConfirmingClear.value = true
+  clearConfirmTimerId = window.setTimeout(() => {
+    cancelClearConfirm()
+  }, 5000)
+}
 
 function togglePinnedRank(rankIdx: number): void {
   pinnedRankIdx.value = pinnedRankIdx.value === rankIdx ? null : rankIdx
@@ -185,9 +253,15 @@ async function toggleMenu(restoreFocus = false): Promise<void> {
 }
 
 function handleKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Escape' && pinnedRankIdx.value !== null) {
-    clearRankHighlight()
-    return
+  if (e.key === 'Escape') {
+    if (isConfirmingClear.value) {
+      cancelClearConfirm()
+      return
+    }
+    if (pinnedRankIdx.value !== null) {
+      clearRankHighlight()
+      return
+    }
   }
   if (e.key !== '[' || e.metaKey || e.ctrlKey || e.altKey) return
   const target = e.target as HTMLElement | null
@@ -210,6 +284,11 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopTimelineSweep()
+  cancelClearConfirm()
+  if (exportSuccessTimerId !== null) {
+    window.clearTimeout(exportSuccessTimerId)
+    exportSuccessTimerId = null
+  }
   window.removeEventListener('keydown', handleKeydown)
 })
 
@@ -224,8 +303,11 @@ async function handleDownloadPng(): Promise<void> {
   if (isExporting.value) return
   isExporting.value = true
   exportError.value = ''
+  exportSuccess.value = ''
   try {
     await exportHighResPosterPng(props.posterData, props.legendMode, props.selectedFormat)
+    const quality = props.selectedFormat === 'wallpaper-9-16' ? '4K' : '300-DPI'
+    showExportSuccess(`Saved ${quality} ${stockLabel.value} PNG`)
   } catch (err) {
     exportError.value =
       err instanceof Error ? err.message : 'Could not render high-resolution PNG.'
@@ -238,11 +320,13 @@ function handleDownloadSvg(): void {
   if (isExportingSvg.value) return
   isExportingSvg.value = true
   exportError.value = ''
+  exportSuccess.value = ''
   try {
     exportPosterSvg(props.posterData, {
       format: props.selectedFormat,
       legendMode: props.legendMode,
     })
+    showExportSuccess(`Saved ${stockLabel.value} SVG`)
   } catch (err) {
     exportError.value =
       err instanceof Error ? err.message : 'Could not generate vector SVG.'
@@ -387,17 +471,32 @@ function onReplaceChange(e: Event): void {
             >
               Last 12M
             </button>
-            <button
-              v-for="year in reversedYears"
-              :key="year"
-              type="button"
-              class="pill-button tabular-nums"
-              :class="{ 'is-active': selectedScope === year }"
-              :aria-pressed="selectedScope === year"
-              @click="emit('update:selectedScope', year)"
+            <template v-if="!useCompactYearSelect">
+              <button
+                v-for="year in reversedYears"
+                :key="year"
+                type="button"
+                class="pill-button tabular-nums"
+                :class="{ 'is-active': selectedScope === year }"
+                :aria-pressed="selectedScope === year"
+                @click="emit('update:selectedScope', year)"
+              >
+                {{ year }}
+              </button>
+            </template>
+            <select
+              v-else
+              class="year-select tabular-nums"
+              :class="{ 'is-active': typeof selectedScope === 'number' }"
+              :value="selectedYearValue"
+              aria-label="Select a specific year"
+              @change="onYearSelectChange"
             >
-              {{ year }}
-            </button>
+              <option value="" disabled>Year…</option>
+              <option v-for="year in reversedYears" :key="year" :value="String(year)">
+                {{ year }}
+              </option>
+            </select>
           </div>
         </section>
 
@@ -458,6 +557,7 @@ function onReplaceChange(e: Event): void {
               Annotated
             </button>
           </div>
+          <p class="ledger-hint">{{ legendModeHint }}</p>
         </section>
 
         <!-- 4. Print / Aspect Format Presets -->
@@ -494,7 +594,7 @@ function onReplaceChange(e: Event): void {
               Show all
             </button>
             <span v-else class="ledger-meta tabular-nums">
-              {{ posterData.totalPlays.toLocaleString('en-US') }} plays
+              Click to isolate · {{ posterData.totalPlays.toLocaleString('en-US') }} plays
             </span>
           </div>
 
@@ -588,8 +688,14 @@ function onReplaceChange(e: Event): void {
           </div>
 
           <p class="export-spec tabular-nums">
-            {{ formatSpec.exportSpecLabel }}
+            {{ formatSpec.exportSpecLabel }} · {{ stockLabel }} stock
           </p>
+
+          <Transition name="studio-feedback">
+            <p v-if="exportSuccess" class="export-success" aria-live="polite">
+              {{ exportSuccess }}
+            </p>
+          </Transition>
 
           <Transition name="studio-feedback">
             <div v-if="isParsing && parseStatusMessage" class="studio-status-row">
@@ -645,11 +751,30 @@ function onReplaceChange(e: Event): void {
               {{ isDraggingOver ? 'Drop archive to load' : 'Upload new archive' }}
             </button>
             <span class="action-dot" aria-hidden="true">·</span>
+            <template v-if="isConfirmingClear">
+              <button
+                type="button"
+                class="text-action-btn confirm-danger-btn"
+                :disabled="isParsing"
+                @click="handleClearDataClick"
+              >
+                Confirm clear?
+              </button>
+              <button
+                type="button"
+                class="text-action-btn"
+                :disabled="isParsing"
+                @click="cancelClearConfirm"
+              >
+                Cancel
+              </button>
+            </template>
             <button
+              v-else
               type="button"
               class="text-action-btn danger-subtle"
               :disabled="isParsing"
-              @click="emit('clearData')"
+              @click="handleClearDataClick"
             >
               {{ archive.isDemo ? 'Exit demo' : 'Clear data' }}
             </button>
@@ -994,6 +1119,39 @@ function onReplaceChange(e: Event): void {
   color: var(--bg-paper);
 }
 
+.year-select {
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background-color: var(--bg-paper);
+  font-size: 0.84375rem;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.18s var(--ease-out-expo),
+    color 0.18s var(--ease-out-expo),
+    border-color 0.18s var(--ease-out-expo);
+}
+
+.year-select:hover {
+  color: var(--ink-primary);
+  border-color: var(--ink-muted);
+}
+
+.year-select.is-active {
+  background-color: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--bg-paper);
+}
+
+.ledger-hint {
+  margin: 7px 0 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
 .segmented-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1277,6 +1435,13 @@ function onReplaceChange(e: Event): void {
   color: var(--ink-muted);
 }
 
+.export-success {
+  margin: 6px 0 0 0;
+  text-align: center;
+  font-size: 0.78125rem;
+  color: var(--ink-primary);
+}
+
 .studio-status-row {
   margin-top: 8px;
   display: flex;
@@ -1370,6 +1535,12 @@ function onReplaceChange(e: Event): void {
 .text-action-btn.danger-subtle:hover {
   color: var(--accent-terracotta);
   text-decoration-color: var(--accent-terracotta);
+}
+
+.text-action-btn.confirm-danger-btn {
+  color: var(--accent-terracotta);
+  text-decoration-color: var(--accent-terracotta);
+  font-weight: 500;
 }
 
 .action-dot {
@@ -1497,6 +1668,7 @@ function onReplaceChange(e: Event): void {
   }
 
   .pill-button,
+  .year-select,
   .segment-btn {
     min-height: 44px;
   }
