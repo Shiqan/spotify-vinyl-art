@@ -1,4 +1,5 @@
 import type { AggregatedPosterData } from './aggregate'
+import { triggerBlobDownload } from './download'
 import {
   DISC_RINGS,
   POSTER_FORMATS,
@@ -7,8 +8,10 @@ import {
   buildAnnotatedGaugeRows,
   buildOpenDiscArcPath,
   buildPosterExportFilename,
-  catmullRomValue,
   computeAnnotatedCallouts,
+  computeDotMatrixMetrics,
+  computeEraTransitionHatchLines,
+  computeGrooveRuns,
   computePerimeterElements,
   computePosterLayout,
   computeSeamMicroLabels,
@@ -189,62 +192,7 @@ export function buildPosterSvgString(
 
     if (!entity || nBuckets === 0) continue
 
-    let idx = 0
-    while (idx < nBuckets) {
-      const startVal = buckets[idx]!.topEntityIntensities[band.rankIdx] ?? 0
-      if (startVal <= 0.01) {
-        idx++
-        continue
-      }
-
-      const runStart = idx
-      while (
-        idx + 1 < nBuckets &&
-        (buckets[idx + 1]!.topEntityIntensities[band.rankIdx] ?? 0) > 0.01
-      ) {
-        idx++
-      }
-      const runEnd = idx
-      idx++
-
-      const pts: { angleFrac: number; intensity: number }[] = [
-        { angleFrac: buckets[runStart]!.startAngleFrac, intensity: 0 },
-      ]
-      let intensitySum = 0
-      for (let b = runStart; b <= runEnd; b++) {
-        const bucket = buckets[b]!
-        const val = bucket.topEntityIntensities[band.rankIdx] ?? 0
-        intensitySum += val
-        pts.push({
-          angleFrac: (bucket.startAngleFrac + bucket.endAngleFrac) * 0.5,
-          intensity: val,
-        })
-      }
-      pts.push({ angleFrac: buckets[runEnd]!.endAngleFrac, intensity: 0 })
-
-      const avgIntensity = intensitySum / (runEnd - runStart + 1)
-      const subSteps = 4
-      const samples: { theta: number; intensity: number }[] = []
-
-      for (let p = 0; p < pts.length - 1; p++) {
-        const p0 = pts[Math.max(0, p - 1)]!
-        const p1 = pts[p]!
-        const p2 = pts[p + 1]!
-        const p3 = pts[Math.min(pts.length - 1, p + 2)]!
-        const steps = p === pts.length - 2 ? subSteps + 1 : subSteps
-        for (let s = 0; s < steps; s++) {
-          const t = s / subSteps
-          const frac = p1.angleFrac + (p2.angleFrac - p1.angleFrac) * t
-          const rawI = catmullRomValue(p0.intensity, p1.intensity, p2.intensity, p3.intensity, t)
-          samples.push({
-            theta: fracToRad(frac),
-            intensity: Math.max(0, Math.min(1, rawI)),
-          })
-        }
-      }
-
-      if (samples.length < 2) continue
-
+    for (const { avgIntensity, samples } of computeGrooveRuns(buckets, band.rankIdx)) {
       const polySegs: string[] = []
       for (let s = 0; s < samples.length; s++) {
         const smp = samples[s]!
@@ -358,33 +306,23 @@ export function buildPosterSvgString(
   }
 
   // Era transition hatches
-  const hatchInner = R * (DISC_RINGS.barcodeBase - 0.004)
-  const hatchOuter = R * 0.774
-  const hatchSpan = hatchOuter - hatchInner
-  for (const frac of data.eraTransitionFracs ?? []) {
-    const theta = fracToRad(frac)
-    for (let h = 0; h < 11; h++) {
-      const t = h / 10
-      const rA = hatchInner + t * hatchSpan * 0.84
-      const rB = Math.min(hatchOuter, rA + hatchSpan * 0.16)
-      const aA = theta - 0.0085
-      const aB = theta + 0.0085
-      parts.push(
-        `<line x1="${n(cx + Math.cos(aA) * rA)}" y1="${n(cy + Math.sin(aA) * rA)}" x2="${n(cx + Math.cos(aB) * rB)}" y2="${n(cy + Math.sin(aB) * rB)}" stroke="${palette.inkPrimary}" stroke-opacity="0.54" stroke-width="${n(Math.max(0.65, hairline * 0.82))}" />`,
-      )
-    }
+  const hatchWidth = n(Math.max(0.65, hairline * 0.82))
+  for (const seg of computeEraTransitionHatchLines(data.eraTransitionFracs ?? [], cx, cy, R)) {
+    parts.push(
+      `<line x1="${n(seg.x1)}" y1="${n(seg.y1)}" x2="${n(seg.x2)}" y2="${n(seg.y2)}" stroke="${palette.inkPrimary}" stroke-opacity="0.54" stroke-width="${hatchWidth}" />`,
+    )
   }
   parts.push(`</g>`)
 
   // 7. 7-Ring Contribution Dot Matrix
   parts.push(`<g id="contribution-dot-matrix">`)
-  const dotOuterR = R * DISC_RINGS.dotOuter
-  const dotInnerR = R * DISC_RINGS.dotInner
-  const ringStep = (dotOuterR - dotInnerR) / 6
-  const minCircumferenceStep = (2 * Math.PI * dotInnerR) / Math.max(1, data.numColumns)
-  const maxDotRadius = Math.min(ringStep * 0.42, minCircumferenceStep * 0.41)
-  const minActiveRadius = Math.max(1.0 * unit, maxDotRadius * 0.32)
-  const emptyPinRadius = Math.max(0.65 * unit, maxDotRadius * 0.19)
+  const {
+    dotOuterR,
+    ringStep,
+    maxDotRadius,
+    minActiveRadius,
+    emptyPinRadius,
+  } = computeDotMatrixMetrics(R, data.numColumns, unit)
 
   for (let i = 0; i < data.dotMatrix.length; i++) {
     const cell = data.dotMatrix[i]!
@@ -572,13 +510,5 @@ export function exportPosterSvg(
   const svgString = buildPosterSvgString(data, options)
   const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' })
   const filename = buildPosterExportFilename(data, format, 'svg')
-
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  setTimeout(() => URL.revokeObjectURL(url), 5000)
+  triggerBlobDownload(blob, filename)
 }

@@ -1,4 +1,5 @@
 import type { AggregatedPosterData } from './aggregate'
+import { triggerBlobDownload } from './download'
 import {
   DISC_RINGS,
   POSTER_FORMATS,
@@ -6,8 +7,10 @@ import {
   TOP_GROOVE_BANDS,
   buildAnnotatedGaugeRows,
   buildPosterExportFilename,
-  catmullRomValue,
   computeAnnotatedCallouts,
+  computeDotMatrixMetrics,
+  computeEraTransitionHatchLines,
+  computeGrooveRuns,
   computePerimeterElements,
   computePosterGeometry,
   computePosterLayout,
@@ -402,63 +405,7 @@ function drawTopEntityGrooves(
     }
 
     // Group active buckets into contiguous runs for smooth radial area ribbons
-    let idx = 0
-    while (idx < nBuckets) {
-      const startVal = buckets[idx]!.topEntityIntensities[spec.rankIdx] ?? 0
-      if (startVal <= 0.01) {
-        idx++
-        continue
-      }
-
-      const runStart = idx
-      while (
-        idx + 1 < nBuckets &&
-        (buckets[idx + 1]!.topEntityIntensities[spec.rankIdx] ?? 0) > 0.01
-      ) {
-        idx++
-      }
-      const runEnd = idx
-      idx++
-
-      // Build tapered control points: [0 at start edge, ...bucket mids, 0 at end edge]
-      const pts: { angleFrac: number; intensity: number }[] = [
-        { angleFrac: buckets[runStart]!.startAngleFrac, intensity: 0 },
-      ]
-      let intensitySum = 0
-      for (let b = runStart; b <= runEnd; b++) {
-        const bucket = buckets[b]!
-        const val = bucket.topEntityIntensities[spec.rankIdx] ?? 0
-        intensitySum += val
-        pts.push({
-          angleFrac: (bucket.startAngleFrac + bucket.endAngleFrac) * 0.5,
-          intensity: val,
-        })
-      }
-      pts.push({ angleFrac: buckets[runEnd]!.endAngleFrac, intensity: 0 })
-
-      const avgIntensity = intensitySum / (runEnd - runStart + 1)
-      const subSteps = 4
-      const samples: { theta: number; intensity: number }[] = []
-
-      for (let p = 0; p < pts.length - 1; p++) {
-        const p0 = pts[Math.max(0, p - 1)]!
-        const p1 = pts[p]!
-        const p2 = pts[p + 1]!
-        const p3 = pts[Math.min(pts.length - 1, p + 2)]!
-        const steps = p === pts.length - 2 ? subSteps + 1 : subSteps
-        for (let s = 0; s < steps; s++) {
-          const t = s / subSteps
-          const frac = p1.angleFrac + (p2.angleFrac - p1.angleFrac) * t
-          const rawI = catmullRomValue(p0.intensity, p1.intensity, p2.intensity, p3.intensity, t)
-          samples.push({
-            theta: fracToRad(frac),
-            intensity: Math.max(0, Math.min(1, rawI)),
-          })
-        }
-      }
-
-      if (samples.length < 2) continue
-
+    for (const { avgIntensity, samples } of computeGrooveRuns(buckets, spec.rankIdx)) {
       // 1. Filled smooth radial area ribbon
       ctx.beginPath()
       for (let s = 0; s < samples.length; s++) {
@@ -696,29 +643,14 @@ function drawEraTransitionHatches(
     ctx.globalAlpha = 0.25
   }
 
-  const rInner = R * (DISC_RINGS.barcodeBase - 0.004)
-  const rOuter = R * 0.774
-  const radialSpan = rOuter - rInner
-  const numHatches = 11
-  const halfAngle = 0.0085 // ~0.49 deg half-width
-
-  for (const frac of data.eraTransitionFracs) {
-    const theta = fracToRad(frac)
-    for (let h = 0; h < numHatches; h++) {
-      // Unclipped diagonal hatch strokes computed directly across the radial wedge
-      const t = h / (numHatches - 1)
-      const rA = rInner + t * radialSpan * 0.84
-      const rB = Math.min(rOuter, rA + radialSpan * 0.16)
-      const aA = theta - halfAngle
-      const aB = theta + halfAngle
-
-      ctx.beginPath()
-      ctx.moveTo(cx + Math.cos(aA) * rA, cy + Math.sin(aA) * rA)
-      ctx.lineTo(cx + Math.cos(aB) * rB, cy + Math.sin(aB) * rB)
-      ctx.strokeStyle = hexToRgba(palette.inkPrimary, 0.54)
-      ctx.lineWidth = Math.max(0.65, hairline * 0.82)
-      ctx.stroke()
-    }
+  const segments = computeEraTransitionHatchLines(data.eraTransitionFracs, cx, cy, R)
+  ctx.strokeStyle = hexToRgba(palette.inkPrimary, 0.54)
+  ctx.lineWidth = Math.max(0.65, hairline * 0.82)
+  for (const seg of segments) {
+    ctx.beginPath()
+    ctx.moveTo(seg.x1, seg.y1)
+    ctx.lineTo(seg.x2, seg.y2)
+    ctx.stroke()
   }
   ctx.restore()
 }
@@ -735,14 +667,13 @@ function drawContributionDotMatrix(
   focusRank: number | null,
 ): void {
   ctx.save()
-  const dotOuterR = R * DISC_RINGS.dotOuter
-  const dotInnerR = R * DISC_RINGS.dotInner
-  const ringStep = (dotOuterR - dotInnerR) / 6
-
-  const minCircumferenceStep = (2 * Math.PI * dotInnerR) / Math.max(1, data.numColumns)
-  const maxDotRadius = Math.min(ringStep * 0.42, minCircumferenceStep * 0.41)
-  const minActiveRadius = Math.max(1.0 * unit, maxDotRadius * 0.32)
-  const emptyPinRadius = Math.max(0.65 * unit, maxDotRadius * 0.19)
+  const {
+    dotOuterR,
+    ringStep,
+    maxDotRadius,
+    minActiveRadius,
+    emptyPinRadius,
+  } = computeDotMatrixMetrics(R, data.numColumns, unit)
 
   for (let i = 0; i < data.dotMatrix.length; i++) {
     const cell = data.dotMatrix[i]!
@@ -1114,13 +1045,5 @@ export async function exportHighResPosterPng(
   if (!blob) throw new Error('Failed to encode high-resolution PNG.')
 
   const filename = buildPosterExportFilename(data, format, 'png')
-
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  setTimeout(() => URL.revokeObjectURL(url), 5000)
+  triggerBlobDownload(blob, filename)
 }

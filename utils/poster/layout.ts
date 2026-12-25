@@ -1,4 +1,9 @@
-import type { AggregatedPosterData, FingerprintMetrics, RankedEntity } from './aggregate'
+import type {
+  AggregatedPosterData,
+  AngularBucket,
+  FingerprintMetrics,
+  RankedEntity,
+} from './aggregate'
 
 export type LegendMode = 'minimal' | 'colophon' | 'annotated'
 
@@ -802,10 +807,175 @@ export function buildAnnotatedGaugeRows(metrics: FingerprintMetrics): AnnotatedG
   ]
   return items.map((item) => ({
     ...item,
-    activeHatches: Math.max(1, Math.round(item.value * totalHatches)),
+    activeHatches: item.value <= 0 ? 0 : Math.max(1, Math.round(item.value * totalHatches)),
     totalHatches,
     pctLabel: `${Math.round(item.value * 100)}%`,
   }))
+}
+
+export interface GrooveSample {
+  theta: number
+  intensity: number
+}
+
+export interface GrooveRun {
+  avgIntensity: number
+  samples: GrooveSample[]
+}
+
+/**
+ * Group contiguous active buckets (`> 0.01`) for a Top-5 rank into tapered Catmull-Rom
+ * groove runs with 4-substep interpolation. Only returns runs with `samples.length >= 2`.
+ */
+export function computeGrooveRuns(
+  buckets: readonly AngularBucket[],
+  rankIdx: number,
+): GrooveRun[] {
+  const nBuckets = buckets.length
+  if (nBuckets === 0) return []
+
+  const runs: GrooveRun[] = []
+  let idx = 0
+  while (idx < nBuckets) {
+    const startVal = buckets[idx]!.topEntityIntensities[rankIdx] ?? 0
+    if (startVal <= 0.01) {
+      idx++
+      continue
+    }
+
+    const runStart = idx
+    while (
+      idx + 1 < nBuckets &&
+      (buckets[idx + 1]!.topEntityIntensities[rankIdx] ?? 0) > 0.01
+    ) {
+      idx++
+    }
+    const runEnd = idx
+    idx++
+
+    // Build tapered control points: [0 at start edge, ...bucket mids, 0 at end edge]
+    const pts: { angleFrac: number; intensity: number }[] = [
+      { angleFrac: buckets[runStart]!.startAngleFrac, intensity: 0 },
+    ]
+    let intensitySum = 0
+    for (let b = runStart; b <= runEnd; b++) {
+      const bucket = buckets[b]!
+      const val = bucket.topEntityIntensities[rankIdx] ?? 0
+      intensitySum += val
+      pts.push({
+        angleFrac: (bucket.startAngleFrac + bucket.endAngleFrac) * 0.5,
+        intensity: val,
+      })
+    }
+    pts.push({ angleFrac: buckets[runEnd]!.endAngleFrac, intensity: 0 })
+
+    const avgIntensity = intensitySum / (runEnd - runStart + 1)
+    const subSteps = 4
+    const samples: GrooveSample[] = []
+
+    for (let p = 0; p < pts.length - 1; p++) {
+      const p0 = pts[Math.max(0, p - 1)]!
+      const p1 = pts[p]!
+      const p2 = pts[p + 1]!
+      const p3 = pts[Math.min(pts.length - 1, p + 2)]!
+      const steps = p === pts.length - 2 ? subSteps + 1 : subSteps
+      for (let s = 0; s < steps; s++) {
+        const t = s / subSteps
+        const frac = p1.angleFrac + (p2.angleFrac - p1.angleFrac) * t
+        const rawI = catmullRomValue(p0.intensity, p1.intensity, p2.intensity, p3.intensity, t)
+        samples.push({
+          theta: fracToRad(frac),
+          intensity: Math.max(0, Math.min(1, rawI)),
+        })
+      }
+    }
+
+    if (samples.length < 2) continue
+    runs.push({ avgIntensity, samples })
+  }
+
+  return runs
+}
+
+export interface DotMatrixMetrics {
+  dotOuterR: number
+  dotInnerR: number
+  ringStep: number
+  maxDotRadius: number
+  minActiveRadius: number
+  emptyPinRadius: number
+}
+
+/**
+ * Compute radial bounds and dot size limits for the 7-ring contribution matrix.
+ */
+export function computeDotMatrixMetrics(
+  R: number,
+  numColumns: number,
+  unit: number,
+): DotMatrixMetrics {
+  const dotOuterR = R * DISC_RINGS.dotOuter
+  const dotInnerR = R * DISC_RINGS.dotInner
+  const ringStep = (dotOuterR - dotInnerR) / 6
+
+  const minCircumferenceStep = (2 * Math.PI * dotInnerR) / Math.max(1, numColumns)
+  const maxDotRadius = Math.min(ringStep * 0.42, minCircumferenceStep * 0.41)
+  const minActiveRadius = Math.max(1.0 * unit, maxDotRadius * 0.32)
+  const emptyPinRadius = Math.max(0.65 * unit, maxDotRadius * 0.19)
+
+  return {
+    dotOuterR,
+    dotInnerR,
+    ringStep,
+    maxDotRadius,
+    minActiveRadius,
+    emptyPinRadius,
+  }
+}
+
+export interface HatchSegment {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+/**
+ * Compute 11 diagonal hatch stroke segments per era transition across the radial wedge.
+ */
+export function computeEraTransitionHatchLines(
+  eraTransitionFracs: readonly number[],
+  cx: number,
+  cy: number,
+  R: number,
+): HatchSegment[] {
+  if (eraTransitionFracs.length === 0) return []
+  const rInner = R * (DISC_RINGS.barcodeBase - 0.004)
+  const rOuter = R * 0.774
+  const radialSpan = rOuter - rInner
+  const numHatches = 11
+  const halfAngle = 0.0085 // ~0.49 deg half-width
+  const segments: HatchSegment[] = []
+
+  for (const frac of eraTransitionFracs) {
+    const theta = fracToRad(frac)
+    for (let h = 0; h < numHatches; h++) {
+      // Unclipped diagonal hatch strokes computed directly across the radial wedge
+      const t = h / (numHatches - 1)
+      const rA = rInner + t * radialSpan * 0.84
+      const rB = Math.min(rOuter, rA + radialSpan * 0.16)
+      const aA = theta - halfAngle
+      const aB = theta + halfAngle
+      segments.push({
+        x1: cx + Math.cos(aA) * rA,
+        y1: cy + Math.sin(aA) * rA,
+        x2: cx + Math.cos(aB) * rB,
+        y2: cy + Math.sin(aB) * rB,
+      })
+    }
+  }
+
+  return segments
 }
 
 export function deterministicHash(seed: number): () => number {
