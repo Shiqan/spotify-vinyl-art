@@ -1163,17 +1163,17 @@ function onStudioDrop(e: DragEvent): void {
   .poster-exhibition {
     order: -1;
     min-height: auto;
-    padding: 24px 18px 16px;
+    padding: max(18px, env(safe-area-inset-top)) 16px 14px;
     transition: padding-top 0.3s var(--ease-out-expo);
   }
 
   .studio-shell.is-menu-collapsed .poster-exhibition {
-    padding-top: 62px;
+    padding-top: calc(max(14px, env(safe-area-inset-top)) + 48px);
   }
 
   .collapsed-floating-bar {
-    top: 14px;
-    left: 18px;
+    top: max(14px, env(safe-area-inset-top));
+    left: max(16px, env(safe-area-inset-left));
   }
 
   .poster-frame-holder {
@@ -1202,7 +1202,7 @@ function onStudioDrop(e: DragEvent): void {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    padding: 24px 20px 36px;
+    padding: 22px 20px max(32px, env(safe-area-inset-bottom));
     transform: translateY(0);
     transition:
       padding 0.36s var(--ease-out-expo),
@@ -1230,7 +1230,42 @@ function onStudioDrop(e: DragEvent): void {
 
   .pill-button,
   .segment-btn {
-    min-height: 38px;
+    min-height: 40px;
+  }
+
+  .export-btn {
+    min-height: 46px;
+  }
+
+  .text-action-btn {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .dismiss-studio-error-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .exhibition-footer-row {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .timeline-sweep-btn {
+    height: 36px;
+    padding: 0 15px;
+    font-size: 0.8125rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .segmented-toggle-3 .segment-btn {
+    font-size: 0.78125rem;
+    padding: 6px;
   }
 }
 </style>
