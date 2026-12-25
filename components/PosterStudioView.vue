@@ -35,7 +35,11 @@ const isMenuCollapsed = ref(false)
 const isExporting = ref(false)
 const exportError = ref('')
 const isDraggingReplacement = ref(false)
+const isTimelinePlaying = ref(false)
+const sweepAngleFrac = ref<number | null>(null)
 let dragDepth = 0
+let sweepRafId: number | null = null
+let sweepLastMs = 0
 
 const replaceInputRef = ref<HTMLInputElement | null>(null)
 const collapseBtnRef = ref<HTMLButtonElement | null>(null)
@@ -56,13 +60,48 @@ const activeDimensionHeading = computed(() => {
 
 const activeErrorMessage = computed(() => exportError.value || props.parseErrorMessage)
 
-// Clear transient export errors whenever user adjusts poster parameters
+// Clear transient export errors and stop timeline sweep whenever user adjusts poster parameters
 watch(
   () => [props.selectedScope, props.selectedGrouping, props.legendMode, props.archive],
   () => {
     exportError.value = ''
+    stopTimelineSweep()
   },
 )
+
+function stopTimelineSweep(): void {
+  isTimelinePlaying.value = false
+  sweepAngleFrac.value = null
+  sweepLastMs = 0
+  if (sweepRafId !== null) {
+    window.cancelAnimationFrame(sweepRafId)
+    sweepRafId = null
+  }
+}
+
+function tickTimelineSweep(now: number): void {
+  if (!isTimelinePlaying.value) {
+    sweepRafId = null
+    return
+  }
+  const dt = sweepLastMs > 0 ? Math.min(0.1, (now - sweepLastMs) / 1000) : 0
+  sweepLastMs = now
+  // Complete one full clockwise revolution in 18 seconds
+  const next = ((sweepAngleFrac.value ?? 0) + dt / 18) % 1
+  sweepAngleFrac.value = next
+  sweepRafId = window.requestAnimationFrame(tickTimelineSweep)
+}
+
+function toggleTimelineSweep(): void {
+  if (isTimelinePlaying.value) {
+    stopTimelineSweep()
+    return
+  }
+  isTimelinePlaying.value = true
+  sweepAngleFrac.value = 0
+  sweepLastMs = 0
+  sweepRafId = window.requestAnimationFrame(tickTimelineSweep)
+}
 
 function dismissAllErrors(): void {
   exportError.value = ''
@@ -109,6 +148,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopTimelineSweep()
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('dragend', resetDragState)
   window.removeEventListener('blur', resetDragState)
@@ -555,10 +595,33 @@ function onStudioDrop(e: DragEvent): void {
         <PosterCanvasStage
           :data="posterData"
           :legend-mode="legendMode"
+          :sweep-angle-frac="sweepAngleFrac"
         />
-        <p class="inspection-hint">
-          Hover or tap any ring or groove on the record to inspect its meaning
-        </p>
+        <div class="exhibition-footer-row">
+          <p class="inspection-hint">
+            Hover or tap any ring or groove on the record to inspect its meaning
+          </p>
+          <button
+            type="button"
+            class="timeline-sweep-btn"
+            :class="{ 'is-playing': isTimelinePlaying }"
+            :aria-pressed="isTimelinePlaying"
+            @click="toggleTimelineSweep"
+          >
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <polygon
+                v-if="!isTimelinePlaying"
+                points="3,2 10,6 3,10"
+                fill="currentColor"
+              />
+              <g v-else fill="currentColor">
+                <rect x="2.5" y="2.2" width="2.4" height="7.6" rx="0.5" />
+                <rect x="7.1" y="2.2" width="2.4" height="7.6" rx="0.5" />
+              </g>
+            </svg>
+            <span>{{ isTimelinePlaying ? 'Pause Sweep' : 'Play Timeline' }}</span>
+          </button>
+        </div>
       </div>
     </main>
   </div>
@@ -791,6 +854,47 @@ function onStudioDrop(e: DragEvent): void {
 
 .segmented-toggle-3 {
   grid-template-columns: 1fr 1fr 1fr;
+}
+
+.exhibition-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.exhibition-footer-row .inspection-hint {
+  margin: 0;
+}
+
+.timeline-sweep-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--border-control);
+  border-radius: 999px;
+  background-color: transparent;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color 0.18s var(--ease-out-expo),
+    border-color 0.18s var(--ease-out-expo),
+    background-color 0.18s var(--ease-out-expo);
+}
+
+.timeline-sweep-btn:hover,
+.timeline-sweep-btn.is-playing {
+  color: var(--ink-primary);
+  border-color: var(--accent-terracotta);
+}
+
+.timeline-sweep-btn.is-playing {
+  background-color: var(--surface-hover-subtle);
 }
 
 .segment-btn {

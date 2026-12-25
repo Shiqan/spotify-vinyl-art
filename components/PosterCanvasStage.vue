@@ -23,6 +23,7 @@ import { renderVinylArtwork } from '~/utils/poster/renderVinylPoster'
 const props = defineProps<{
   data: AggregatedPosterData
   legendMode: LegendMode
+  sweepAngleFrac?: number | null
 }>()
 
 const VIEW_W = POSTER_VIEWBOX.width
@@ -101,9 +102,43 @@ const sparklinePath = computed(() => {
     .join(' ')
 })
 
+const sweepLineCoords = computed(() => {
+  if (props.sweepAngleFrac === null || props.sweepAngleFrac === undefined) return null
+  const { cx, cy, discRadius: R } = geometry.value
+  const theta = fracToRad(props.sweepAngleFrac)
+  return {
+    x1: cx + Math.cos(theta) * R * 0.03,
+    y1: cy + Math.sin(theta) * R * 0.03,
+    x2: cx + Math.cos(theta) * R * 1.03,
+    y2: cy + Math.sin(theta) * R * 1.03,
+  }
+})
+
+const sweepInspection = computed<PosterHoverInspection | null>(() => {
+  if (
+    hoverInspection.value ||
+    props.sweepAngleFrac === null ||
+    props.sweepAngleFrac === undefined
+  ) {
+    return null
+  }
+  const { cx, cy, discRadius: R } = geometry.value
+  const theta = fracToRad(props.sweepAngleFrac)
+  // Sample the Dominant Crown ring so the sweep reads out the active period & leader
+  return hitTestPosterPoint(
+    cx + Math.cos(theta) * R * 0.798,
+    cy + Math.sin(theta) * R * 0.798,
+    props.data,
+    props.legendMode,
+    VIEW_W,
+  )
+})
+
+const activeInspection = computed(() => hoverInspection.value ?? sweepInspection.value)
+
 /** Build an SVG annular sector `<path d="...">` highlighting the hovered time slice */
 const highlightSectorPath = computed<string | null>(() => {
-  const info = hoverInspection.value
+  const info = activeInspection.value
   if (!info) return null
   const { innerR, outerR, startAngleFrac, endAngleFrac } = info.highlight
   if (
@@ -139,7 +174,7 @@ const highlightSectorPath = computed<string | null>(() => {
 })
 
 const placardStyle = computed(() => {
-  if (isTouchPinned.value) return {}
+  if (isTouchPinned.value || (!hoverInspection.value && sweepInspection.value)) return {}
   const x = Math.max(8, Math.min(92, pointerPct.value.x))
   const y = Math.max(8, Math.min(92, pointerPct.value.y))
   const flipLeft = x > 52
@@ -385,14 +420,14 @@ onBeforeUnmount(() => {
         </g>
 
         <!-- Interactive Section & Time-Slice Highlight Overlay (screen only, never in 300-DPI export) -->
-        <g v-if="hoverInspection" class="poster-svg-highlight">
+        <g v-if="activeInspection" class="poster-svg-highlight">
           <circle
-            v-if="Math.abs(hoverInspection.highlight.outerR - hoverInspection.highlight.innerR) < 0.5"
+            v-if="Math.abs(activeInspection.highlight.outerR - activeInspection.highlight.innerR) < 0.5"
             :cx="geometry.cx"
             :cy="geometry.cy"
-            :r="hoverInspection.highlight.outerR"
+            :r="activeInspection.highlight.outerR"
             fill="none"
-            :stroke="hoverInspection.accentColor"
+            :stroke="activeInspection.accentColor"
             stroke-opacity="0.52"
             stroke-width="1.35"
             stroke-dasharray="4 4"
@@ -402,9 +437,9 @@ onBeforeUnmount(() => {
             <circle
               :cx="geometry.cx"
               :cy="geometry.cy"
-              :r="hoverInspection.highlight.innerR"
+              :r="activeInspection.highlight.innerR"
               fill="none"
-              :stroke="hoverInspection.accentColor"
+              :stroke="activeInspection.accentColor"
               stroke-opacity="0.62"
               stroke-width="1.4"
               stroke-dasharray="5 3"
@@ -412,9 +447,9 @@ onBeforeUnmount(() => {
             <circle
               :cx="geometry.cx"
               :cy="geometry.cy"
-              :r="hoverInspection.highlight.outerR"
+              :r="activeInspection.highlight.outerR"
               fill="none"
-              :stroke="hoverInspection.accentColor"
+              :stroke="activeInspection.accentColor"
               stroke-opacity="0.62"
               stroke-width="1.4"
               stroke-dasharray="5 3"
@@ -424,32 +459,44 @@ onBeforeUnmount(() => {
           <path
             v-if="highlightSectorPath"
             :d="highlightSectorPath"
-            :fill="hoverInspection.accentColor"
+            :fill="activeInspection.accentColor"
             fill-opacity="0.16"
-            :stroke="hoverInspection.accentColor"
+            :stroke="activeInspection.accentColor"
             stroke-opacity="0.88"
             stroke-width="1.5"
           />
 
-          <g v-if="hoverInspection.highlight.dotTarget">
+          <g v-if="activeInspection.highlight.dotTarget">
             <circle
-              :cx="hoverInspection.highlight.dotTarget.x"
-              :cy="hoverInspection.highlight.dotTarget.y"
-              :r="hoverInspection.highlight.dotTarget.r * 1.45"
-              :fill="hoverInspection.accentColor"
+              :cx="activeInspection.highlight.dotTarget.x"
+              :cy="activeInspection.highlight.dotTarget.y"
+              :r="activeInspection.highlight.dotTarget.r * 1.45"
+              :fill="activeInspection.accentColor"
               fill-opacity="0.15"
             />
             <circle
-              :cx="hoverInspection.highlight.dotTarget.x"
-              :cy="hoverInspection.highlight.dotTarget.y"
-              :r="hoverInspection.highlight.dotTarget.r"
+              :cx="activeInspection.highlight.dotTarget.x"
+              :cy="activeInspection.highlight.dotTarget.y"
+              :r="activeInspection.highlight.dotTarget.r"
               fill="none"
-              :stroke="hoverInspection.accentColor"
+              :stroke="activeInspection.accentColor"
               stroke-opacity="0.95"
               stroke-width="1.8"
             />
           </g>
         </g>
+
+        <!-- Play Timeline Radial Sweep Cursor -->
+        <line
+          v-if="sweepLineCoords"
+          :x1="sweepLineCoords.x1.toFixed(2)"
+          :y1="sweepLineCoords.y1.toFixed(2)"
+          :x2="sweepLineCoords.x2.toFixed(2)"
+          :y2="sweepLineCoords.y2.toFixed(2)"
+          stroke="var(--accent-terracotta)"
+          stroke-opacity="0.86"
+          stroke-width="1.4"
+        />
 
         <!-- Footer -->
         <text
@@ -618,17 +665,17 @@ onBeforeUnmount(() => {
     <!-- Floating Archival Inspection Placard (docks cleanly inside poster bottom on touch/mobile so it never overflows) -->
     <Transition name="loupe-fade">
       <div
-        v-if="hoverInspection"
+        v-if="activeInspection"
         class="poster-loupe-card"
-        :class="{ 'is-touch-docked': isTouchPinned }"
+        :class="{ 'is-touch-docked': isTouchPinned || (!hoverInspection && Boolean(sweepInspection)) }"
         :style="placardStyle"
       >
         <div class="loupe-title-row">
           <span
             class="loupe-swatch"
-            :style="{ backgroundColor: hoverInspection.accentColor }"
+            :style="{ backgroundColor: activeInspection.accentColor }"
           />
-          <strong class="loupe-title">{{ hoverInspection.title }}</strong>
+          <strong class="loupe-title">{{ activeInspection.title }}</strong>
           <button
             v-if="isTouchPinned"
             type="button"
@@ -648,15 +695,15 @@ onBeforeUnmount(() => {
         </div>
 
         <p class="loupe-metric tabular-nums">
-          {{ hoverInspection.metric }}
+          {{ activeInspection.metric }}
         </p>
 
         <p class="loupe-explanation">
-          {{ hoverInspection.explanation }}
+          {{ activeInspection.explanation }}
         </p>
 
         <span class="loupe-zone-tag">
-          {{ hoverInspection.zoneTag }}
+          {{ activeInspection.zoneTag }}
         </span>
       </div>
     </Transition>
