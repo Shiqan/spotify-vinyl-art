@@ -3,6 +3,8 @@
   "name": "spotify-vinyl-art",
   "compatibility_date": "2025-03-01",
   "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
   "main": ".output/server/index.mjs",
   "assets": {
     "binding": "ASSETS",
