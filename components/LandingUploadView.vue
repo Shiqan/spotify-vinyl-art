@@ -177,16 +177,21 @@ function onDropzonePointerLeave(e: PointerEvent): void {
               <span class="parsing-status tabular-nums" aria-live="polite">
                 {{ parseStatusMessage }}
               </span>
-              <button
-                type="button"
-                class="cancel-parse-btn"
-                @click.stop="emit('cancelParsing')"
-              >
-                Cancel
-              </button>
             </div>
           </Transition>
         </div>
+
+        <Transition name="feedback-reveal">
+          <div v-if="isParsing" class="parsing-cancel-row">
+            <button
+              type="button"
+              class="cancel-parse-btn"
+              @click="emit('cancelParsing')"
+            >
+              Cancel parsing
+            </button>
+          </div>
+        </Transition>
 
         <!-- Inline Error State (DESIGN.md §5: inline muted-terracotta message with quiet dismiss) -->
         <Transition name="feedback-reveal">
@@ -438,8 +443,13 @@ function onDropzonePointerLeave(e: PointerEvent): void {
   color: var(--ink-primary);
 }
 
-.cancel-parse-btn {
+.parsing-cancel-row {
   margin-top: 8px;
+  display: flex;
+  justify-content: center;
+}
+
+.cancel-parse-btn {
   padding: 4px 10px;
   border: 0;
   background: transparent;
@@ -682,13 +692,13 @@ function onDropzonePointerLeave(e: PointerEvent): void {
   }
 
   .cancel-parse-btn {
-    min-height: 36px;
-    padding: 6px 14px;
+    min-height: 44px;
+    padding: 8px 16px;
   }
 
   .dismiss-error-btn {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
   }
 
   .preview-column {

@@ -49,6 +49,7 @@ const sweepAngleFrac = ref<number | null>(null)
 const hoveredRankIdx = ref<number | null>(null)
 const pinnedRankIdx = ref<number | null>(null)
 let sweepRafId: number | null = null
+let sweepStepTimerId: number | null = null
 let sweepLastMs = 0
 
 const {
@@ -123,6 +124,10 @@ function stopTimelineSweep(): void {
     window.cancelAnimationFrame(sweepRafId)
     sweepRafId = null
   }
+  if (sweepStepTimerId !== null) {
+    window.clearInterval(sweepStepTimerId)
+    sweepStepTimerId = null
+  }
 }
 
 function tickTimelineSweep(now: number): void {
@@ -146,6 +151,19 @@ function toggleTimelineSweep(): void {
   isTimelinePlaying.value = true
   sweepAngleFrac.value = 0
   sweepLastMs = 0
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  if (prefersReducedMotion) {
+    sweepStepTimerId = window.setInterval(() => {
+      if (!isTimelinePlaying.value) {
+        stopTimelineSweep()
+        return
+      }
+      sweepAngleFrac.value = (((sweepAngleFrac.value ?? 0) + 1 / 12) % 1)
+    }, 1200)
+    return
+  }
   sweepRafId = window.requestAnimationFrame(tickTimelineSweep)
 }
 
@@ -286,6 +304,7 @@ function onReplaceChange(e: Event): void {
                 @click="toggleMenu(true)"
               >
                 <svg
+                  class="collapse-icon-desktop"
                   width="16"
                   height="16"
                   viewBox="0 0 16 16"
@@ -314,6 +333,23 @@ function onReplaceChange(e: Event): void {
                     d="M10.25 6.25L8.25 8L10.25 9.75"
                     stroke="currentColor"
                     stroke-width="1.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <svg
+                  class="collapse-icon-mobile"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4 6.25L8 10.25L12 6.25"
+                    stroke="currentColor"
+                    stroke-width="1.3"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   />
@@ -637,6 +673,7 @@ function onReplaceChange(e: Event): void {
             @click="toggleMenu(true)"
           >
             <svg
+              class="collapse-icon-desktop"
               width="15"
               height="15"
               viewBox="0 0 16 16"
@@ -665,6 +702,23 @@ function onReplaceChange(e: Event): void {
                 d="M8.5 6.25L10.5 8L8.5 9.75"
                 stroke="currentColor"
                 stroke-width="1.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <svg
+              class="collapse-icon-mobile"
+              width="15"
+              height="15"
+              viewBox="0 0 16 16"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <path
+                d="M4 9.75L8 5.75L12 9.75"
+                stroke="currentColor"
+                stroke-width="1.3"
                 stroke-linecap="round"
                 stroke-linejoin="round"
               />
@@ -822,6 +876,10 @@ function onReplaceChange(e: Event): void {
     color 0.18s var(--ease-out-expo),
     border-color 0.18s var(--ease-out-expo),
     background-color 0.18s var(--ease-out-expo);
+}
+
+.collapse-icon-mobile {
+  display: none;
 }
 
 .collapse-menu-btn:hover {
@@ -1354,17 +1412,29 @@ function onReplaceChange(e: Event): void {
     height: auto;
     min-height: auto;
     overflow: visible;
+    flex-direction: column;
     padding: max(18px, env(safe-area-inset-top)) 16px 14px;
     transition: padding-top 0.3s var(--ease-out-expo);
   }
 
   .studio-shell.is-menu-collapsed .poster-exhibition {
-    padding-top: calc(max(14px, env(safe-area-inset-top)) + 48px);
+    padding-top: max(14px, env(safe-area-inset-top));
   }
 
   .collapsed-floating-bar {
-    top: max(14px, env(safe-area-inset-top));
-    left: max(16px, env(safe-area-inset-left));
+    position: static;
+    width: 100%;
+    max-width: 540px;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .collapse-icon-desktop {
+    display: none;
+  }
+
+  .collapse-icon-mobile {
+    display: block;
   }
 
   .poster-frame-holder {
@@ -1417,33 +1487,40 @@ function onReplaceChange(e: Event): void {
 
 @media (max-width: 640px) {
   .collapse-menu-btn {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
 
   .expand-menu-pill {
-    height: 40px;
-    padding: 0 15px;
+    min-height: 44px;
+    padding: 0 16px;
   }
 
   .pill-button,
   .segment-btn {
-    min-height: 40px;
+    min-height: 44px;
   }
 
-  .export-btn {
+  .ink-key-item {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .export-btn,
+  .export-svg-btn {
     min-height: 46px;
   }
 
   .text-action-btn {
-    min-height: 36px;
+    min-height: 44px;
+    padding: 4px 10px;
     display: inline-flex;
     align-items: center;
   }
 
   .dismiss-studio-error-btn {
-    width: 34px;
-    height: 34px;
+    width: 44px;
+    height: 44px;
   }
 
   .exhibition-footer-row {
@@ -1454,8 +1531,8 @@ function onReplaceChange(e: Event): void {
   }
 
   .timeline-sweep-btn {
-    height: 36px;
-    padding: 0 15px;
+    min-height: 44px;
+    padding: 0 18px;
     font-size: 0.8125rem;
   }
 }

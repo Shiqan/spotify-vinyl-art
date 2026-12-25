@@ -43,6 +43,24 @@ const canvasRef = ref<HTMLCanvasElement | null>(null)
 const hoverInspection = ref<PosterHoverInspection | null>(null)
 const pointerPct = ref<{ x: number; y: number }>({ x: 50, y: 50 })
 const isTouchPinned = ref(false)
+const isKeyboardInspecting = ref(false)
+const keyboardRingIdx = ref(0)
+const keyboardSliceIdx = ref(0)
+
+const KEYBOARD_RING_RADII = [
+  1.0, // Perimeter Calendar Axis
+  0.904, // 7-Ring Radial Calendar
+  0.798, // Dominant Rotation Crown
+  0.742, // Radial Peak Waveform
+  0.694, // Top Groove #1
+  0.625, // Top Groove #2
+  0.56, // Top Groove #3
+  0.497, // Top Groove #4
+  0.435, // Top Groove #5
+  0.351, // Stippled Discovery Band
+  0.16, // Recessed Vinyl Label
+] as const
+const KEYBOARD_SLICE_STEPS = 12
 
 let resizeObserver: ResizeObserver | null = null
 let resizeRafId: number | null = null
@@ -166,6 +184,12 @@ const sweepInspection = computed<PosterHoverInspection | null>(() => {
 
 const activeInspection = computed(() => hoverInspection.value ?? sweepInspection.value)
 
+const liveAnnouncement = computed(() => {
+  if (!activeInspection.value) return ''
+  if (!isKeyboardInspecting.value && !isTouchPinned.value) return ''
+  return `${activeInspection.value.title}. ${activeInspection.value.metric}. ${activeInspection.value.explanation}`
+})
+
 /** Build an SVG annular sector `<path d="...">` highlighting the hovered time slice */
 const highlightSectorPath = computed<string | null>(() => {
   const info = activeInspection.value
@@ -239,14 +263,73 @@ function inspectAtClientPoint(clientX: number, clientY: number): PosterHoverInsp
   )
 }
 
+function inspectAtKeyboardPosition(): void {
+  const { cx, cy, discRadius: R, width } = layout.value
+  const radiusFrac = KEYBOARD_RING_RADII[keyboardRingIdx.value] ?? 0.904
+  const angleFrac = (keyboardSliceIdx.value % KEYBOARD_SLICE_STEPS) / KEYBOARD_SLICE_STEPS
+  const theta = fracToRad(angleFrac)
+  const x = cx + Math.cos(theta) * R * radiusFrac
+  const y = cy + Math.sin(theta) * R * radiusFrac
+  isKeyboardInspecting.value = true
+  isTouchPinned.value = true
+  hoverInspection.value = hitTestPosterPoint(
+    x,
+    y,
+    props.data,
+    props.legendMode,
+    width,
+    props.format,
+  )
+}
+
+function handleFigureKeydown(e: KeyboardEvent): void {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault()
+    if (!isKeyboardInspecting.value) {
+      keyboardRingIdx.value = 1
+      keyboardSliceIdx.value = 0
+    } else if (e.key === 'ArrowDown') {
+      keyboardRingIdx.value = (keyboardRingIdx.value + 1) % KEYBOARD_RING_RADII.length
+    } else if (e.key === 'ArrowUp') {
+      keyboardRingIdx.value =
+        (keyboardRingIdx.value - 1 + KEYBOARD_RING_RADII.length) % KEYBOARD_RING_RADII.length
+    } else if (e.key === 'ArrowRight') {
+      keyboardSliceIdx.value = (keyboardSliceIdx.value + 1) % KEYBOARD_SLICE_STEPS
+    } else if (e.key === 'ArrowLeft') {
+      keyboardSliceIdx.value =
+        (keyboardSliceIdx.value - 1 + KEYBOARD_SLICE_STEPS) % KEYBOARD_SLICE_STEPS
+    }
+    inspectAtKeyboardPosition()
+    return
+  }
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    if (isKeyboardInspecting.value) {
+      dismissInspection()
+    } else {
+      keyboardRingIdx.value = 1
+      keyboardSliceIdx.value = 0
+      inspectAtKeyboardPosition()
+    }
+  }
+}
+
+function handleFigureBlur(): void {
+  if (isKeyboardInspecting.value) {
+    dismissInspection()
+  }
+}
+
 function handlePointerMove(e: PointerEvent): void {
   if (e.pointerType === 'touch') return
   isTouchPinned.value = false
+  isKeyboardInspecting.value = false
   hoverInspection.value = inspectAtClientPoint(e.clientX, e.clientY)
 }
 
 function handlePointerDown(e: PointerEvent): void {
   const hit = inspectAtClientPoint(e.clientX, e.clientY)
+  isKeyboardInspecting.value = false
   if (e.pointerType === 'touch') {
     isTouchPinned.value = Boolean(hit)
     hoverInspection.value = hit
@@ -256,13 +339,14 @@ function handlePointerDown(e: PointerEvent): void {
 }
 
 function handlePointerLeave(e: PointerEvent): void {
-  if (e.pointerType === 'touch') return
+  if (e.pointerType === 'touch' || isKeyboardInspecting.value) return
   hoverInspection.value = null
 }
 
 function dismissInspection(): void {
   hoverInspection.value = null
   isTouchPinned.value = false
+  isKeyboardInspecting.value = false
 }
 
 function handleDocumentPointerDown(e: PointerEvent): void {
@@ -369,10 +453,13 @@ onBeforeUnmount(() => {
       class="poster-sheet"
       :class="{ 'is-inspecting': Boolean(hoverInspection) }"
       :style="{ aspectRatio: `${layout.width} / ${layout.height}` }"
-      :aria-label="`${data.headerTitle} — ${data.footerSubtitle}`"
+      tabindex="0"
+      :aria-label="`${data.headerTitle} — ${data.footerSubtitle}. Press Enter or arrow keys to inspect rings and time periods.`"
       @pointermove="handlePointerMove"
       @pointerdown="handlePointerDown"
       @pointerleave="handlePointerLeave"
+      @keydown="handleFigureKeydown"
+      @blur="handleFigureBlur"
     >
       <!-- High-DPI Canvas layer: paper grain, stippled ring, etched vinyl grooves & 7-ring dot matrix -->
       <canvas ref="canvasRef" class="poster-canvas-layer" />
@@ -743,6 +830,11 @@ onBeforeUnmount(() => {
       </svg>
     </figure>
 
+    <!-- Screen-reader live region for keyboard & tap disc inspection -->
+    <div class="visually-hidden" aria-live="polite" aria-atomic="true">
+      {{ liveAnnouncement }}
+    </div>
+
     <!-- Floating Archival Inspection Placard (docks cleanly inside poster bottom on touch/mobile so it never overflows) -->
     <Transition name="loupe-fade">
       <div
@@ -867,7 +959,7 @@ onBeforeUnmount(() => {
   font-size: 9.5px;
   letter-spacing: 0.04em;
   fill: var(--ink-muted);
-  fill-opacity: 0.78;
+  fill-opacity: 1;
 }
 
 .annotated-callout-title {
@@ -1055,9 +1147,9 @@ onBeforeUnmount(() => {
   }
 
   .loupe-close-btn {
-    width: 36px;
-    height: 36px;
-    margin: -6px -6px -6px 0;
+    width: 44px;
+    height: 44px;
+    margin: -10px -10px -10px 0;
   }
 }
 </style>

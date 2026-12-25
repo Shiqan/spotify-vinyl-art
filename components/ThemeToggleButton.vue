@@ -39,6 +39,7 @@ const actionLabel = computed(() => {
         viewBox="0 0 16 16"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
       >
         <circle cx="8" cy="8" r="3.2" stroke="currentColor" stroke-width="1.2" />
         <path
@@ -56,6 +57,7 @@ const actionLabel = computed(() => {
         viewBox="0 0 16 16"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
       >
         <path
           d="M13.35 9.85A5.5 5.5 0 0 1 6.15 2.65a5.5 5.5 0 1 0 7.2 7.2Z"
@@ -134,8 +136,8 @@ const actionLabel = computed(() => {
 
 @media (max-width: 640px) {
   .theme-toggle-btn {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
 }
 </style>
