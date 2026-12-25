@@ -1,5 +1,5 @@
 import type { AggregatedPosterData } from './aggregate'
-import { DISC_RINGS, TOP_GROOVE_BANDS, computePosterGeometry, fracToRad } from './layout'
+import { DISC_RINGS, TOP_GROOVE_BANDS, computePosterGeometry, fracToRad, radToFrac } from './layout'
 import { getPosterPalette, getTopFiveInks } from './palette'
 
 export type PosterZoneId =
@@ -166,9 +166,9 @@ export function hitTestPosterPoint(
   // Outside the perimeter calendar labels -> no disc hover active
   if (u > 1.125) return null
 
-  // Angle clockwise from 12 o'clock (-PI/2) normalized to [0, 1)
+  // Angle clockwise from 12 o'clock seam normalized to [0, 1)
   const rawRad = Math.atan2(dy, dx)
-  const angleFrac = (((rawRad + Math.PI / 2) / (Math.PI * 2)) % 1 + 1) % 1
+  const angleFrac = radToFrac(rawRad)
 
   const numCols = Math.max(1, data.numColumns)
   const col = Math.min(numCols - 1, Math.floor(angleFrac * numCols))

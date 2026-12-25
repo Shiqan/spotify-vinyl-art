@@ -8,8 +8,10 @@ import {
 import {
   POSTER_LAYOUT,
   POSTER_VIEWBOX,
+  buildOpenDiscArcPath,
   computePerimeterElements,
   computePosterGeometry,
+  computeSeamMicroLabels,
   formatColophonRows,
   fracToRad,
 } from '~/utils/poster/layout'
@@ -40,6 +42,16 @@ const geometry = computed(() =>
 const svgPerimeter = computed(() => {
   const { cx, cy, discRadius } = geometry.value
   return computePerimeterElements(props.data, cx, cy, discRadius, 1)
+})
+
+const openDiscArcPath = computed(() => {
+  const { cx, cy, discRadius } = geometry.value
+  return buildOpenDiscArcPath(cx, cy, discRadius)
+})
+
+const seamMicroLabels = computed(() => {
+  const { cx, cy, discRadius } = geometry.value
+  return computeSeamMicroLabels(cx, cy, discRadius)
 })
 
 const legendRows = computed(() =>
@@ -276,16 +288,29 @@ onBeforeUnmount(() => {
           {{ data.headerTitle.toUpperCase() }}
         </text>
 
-        <!-- Perimeter Calendar Baseline Circle -->
-        <circle
-          :cx="geometry.cx"
-          :cy="geometry.cy"
-          :r="geometry.discRadius"
+        <!-- Perimeter Calendar Baseline Arc (open 12 o'clock index seam) -->
+        <path
+          :d="openDiscArcPath"
           fill="none"
           stroke="var(--ink-primary)"
           :stroke-opacity="POSTER_LAYOUT.perimeterStrokeOpacity"
           :stroke-width="POSTER_LAYOUT.perimeterStrokeWidth"
         />
+
+        <!-- Radial Scale Micro-Labels inside the 12 o'clock seam -->
+        <g class="poster-svg-seam-labels">
+          <text
+            v-for="sl in seamMicroLabels"
+            :key="sl.key"
+            :x="sl.x.toFixed(2)"
+            :y="sl.y.toFixed(2)"
+            text-anchor="middle"
+            dominant-baseline="central"
+            class="poster-svg-seam-label"
+          >
+            {{ sl.text }}
+          </text>
+        </g>
 
         <!-- Perimeter Ticks -->
         <g class="poster-svg-ticks">
@@ -552,6 +577,15 @@ onBeforeUnmount(() => {
   font-weight: 500;
   font-size: 16px;
   fill-opacity: 1;
+}
+
+.poster-svg-seam-label {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  fill: var(--ink-muted);
+  fill-opacity: 0.78;
 }
 
 .svg-colophon-wrap {

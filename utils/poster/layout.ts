@@ -107,9 +107,71 @@ export interface FormattedColophonItem {
   text: string
 }
 
-/** Convert normalized fraction [0..1] to radians with 0 at 12 o'clock (-PI/2), advancing clockwise */
+export const DISC_SEAM_DEG = 5.5
+const DISC_SEAM_RAD = (DISC_SEAM_DEG * Math.PI) / 180
+const HALF_SEAM_RAD = DISC_SEAM_RAD / 2
+const USABLE_SPAN_RAD = Math.PI * 2 - DISC_SEAM_RAD
+
+/**
+ * Convert normalized fraction [0..1] to radians with 0 just after 12 o'clock
+ * and 1 just before 12 o'clock, leaving a clean radial index seam at 12 o'clock.
+ */
 export function fracToRad(frac: number): number {
-  return frac * Math.PI * 2 - Math.PI / 2
+  return frac * USABLE_SPAN_RAD - Math.PI / 2 + HALF_SEAM_RAD
+}
+
+/**
+ * Inverse of `fracToRad`: convert `Math.atan2(dy, dx)` into normalized [0..1) fraction,
+ * clamping points inside the 12 o'clock seam to the nearest boundary.
+ */
+export function radToFrac(rawRad: number): number {
+  const twoPi = Math.PI * 2
+  const cwFromTop = (((rawRad + Math.PI / 2) % twoPi) + twoPi) % twoPi
+  if (cwFromTop <= HALF_SEAM_RAD) return 0
+  if (cwFromTop >= twoPi - HALF_SEAM_RAD) return 0.999999
+  return (cwFromTop - HALF_SEAM_RAD) / USABLE_SPAN_RAD
+}
+
+/**
+ * Build an SVG arc path from `fracToRad(0)` to `fracToRad(1)` leaving the 12 o'clock seam open.
+ */
+export function buildOpenDiscArcPath(cx: number, cy: number, radius: number): string {
+  const a0 = fracToRad(0)
+  const a1 = fracToRad(1)
+  const x0 = cx + Math.cos(a0) * radius
+  const y0 = cy + Math.sin(a0) * radius
+  const x1 = cx + Math.cos(a1) * radius
+  const y1 = cy + Math.sin(a1) * radius
+  return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${radius.toFixed(2)} ${radius.toFixed(2)} 0 1 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`
+}
+
+export interface SeamMicroLabel {
+  key: string
+  text: string
+  x: number
+  y: number
+}
+
+/**
+ * Compute whisper-quiet radial scale micro-labels tucked inside the 12 o'clock seam.
+ */
+export function computeSeamMicroLabels(cx: number, cy: number, R: number): SeamMicroLabel[] {
+  return [
+    { key: 'seam-mon', text: 'M', x: cx, y: cy - R * DISC_RINGS.dotOuter },
+    { key: 'seam-sun', text: 'S', x: cx, y: cy - R * DISC_RINGS.dotInner },
+    {
+      key: 'seam-g1',
+      text: '#1',
+      x: cx,
+      y: cy - R * ((TOP_GROOVE_BANDS[0].inner + TOP_GROOVE_BANDS[0].outer) / 2),
+    },
+    {
+      key: 'seam-g5',
+      text: '#5',
+      x: cx,
+      y: cy - R * ((TOP_GROOVE_BANDS[4].inner + TOP_GROOVE_BANDS[4].outer) / 2),
+    },
+  ]
 }
 
 export function computePosterGeometry(
@@ -193,15 +255,37 @@ export function computePerimeterElements(
     }
 
     if (m.kind === 'year') {
-      ticks.push({
-        key: `yr-t-${idx}`,
-        x1: cx + cos * R,
-        y1: cy + sin * R,
-        x2: cx + cos * R * POSTER_LAYOUT.yearTickOuterFrac,
-        y2: cy + sin * R * POSTER_LAYOUT.yearTickOuterFrac,
-        strokeOpacity: POSTER_LAYOUT.yearTickOpacity,
-        strokeWidth: Math.max(1, POSTER_LAYOUT.yearTickWidth * unit),
-      })
+      const isTopAnchor = m.angleFrac <= 0.0001
+      if (isTopAnchor) {
+        // Frame the 12 o'clock seam with flanking start/end ticks
+        for (const [suffix, edgeFrac] of [
+          ['s', 0],
+          ['e', 1],
+        ] as const) {
+          const edgeTheta = fracToRad(edgeFrac)
+          const ec = Math.cos(edgeTheta)
+          const es = Math.sin(edgeTheta)
+          ticks.push({
+            key: `yr-t-${idx}-${suffix}`,
+            x1: cx + ec * R,
+            y1: cy + es * R,
+            x2: cx + ec * R * POSTER_LAYOUT.yearTickOuterFrac,
+            y2: cy + es * R * POSTER_LAYOUT.yearTickOuterFrac,
+            strokeOpacity: POSTER_LAYOUT.yearTickOpacity,
+            strokeWidth: Math.max(1, POSTER_LAYOUT.yearTickWidth * unit),
+          })
+        }
+      } else {
+        ticks.push({
+          key: `yr-t-${idx}`,
+          x1: cx + cos * R,
+          y1: cy + sin * R,
+          x2: cx + cos * R * POSTER_LAYOUT.yearTickOuterFrac,
+          y2: cy + sin * R * POSTER_LAYOUT.yearTickOuterFrac,
+          strokeOpacity: POSTER_LAYOUT.yearTickOpacity,
+          strokeWidth: Math.max(1, POSTER_LAYOUT.yearTickWidth * unit),
+        })
+      }
 
       if (m.label) {
         const lFrac = m.labelAngleFrac ?? m.angleFrac
@@ -214,6 +298,7 @@ export function computePerimeterElements(
             R * POSTER_LAYOUT.yearLabelRadiusFrac,
             lFrac,
             true,
+            isTopAnchor && lFrac <= 0.0001,
           ),
         )
       }
@@ -231,11 +316,12 @@ function buildPerimeterLabel(
   radius: number,
   angleFrac: number,
   isYear: boolean,
+  centerAtTwelve = false,
 ): ComputedPerimeterLabel {
-  const theta = fracToRad(angleFrac)
+  const theta = centerAtTwelve ? -Math.PI / 2 : fracToRad(angleFrac)
   const x = cx + Math.cos(theta) * radius
   const y = cy + Math.sin(theta) * radius
-  const degFromTop = (((angleFrac % 1) + 1) % 1) * 360
+  const degFromTop = centerAtTwelve ? 0 : (((angleFrac % 1) + 1) % 1) * 360
   const flipUpright = degFromTop > 95 && degFromTop < 265
   const rotateRad = theta + Math.PI / 2 + (flipUpright ? Math.PI : 0)
   const rotateDeg = (rotateRad * 180) / Math.PI

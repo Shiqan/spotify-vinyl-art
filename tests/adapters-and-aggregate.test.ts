@@ -17,7 +17,10 @@ import { aggregatePosterData, localCalendarDayDiff } from '../utils/poster/aggre
 import {
   computePerimeterElements,
   computePosterGeometry,
+  computeSeamMicroLabels,
   formatColophonRows,
+  fracToRad,
+  radToFrac,
 } from '../utils/poster/layout'
 import { hitTestPosterPoint } from '../utils/poster/hitTest'
 import {
@@ -470,6 +473,12 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveLength(3)
     expect(rows[1]).toHaveLength(2)
+
+    // Verify 12 o'clock seam round-trip mapping and micro-labels
+    expect(radToFrac(fracToRad(0.25))).toBeCloseTo(0.25, 5)
+    expect(radToFrac(fracToRad(0.75))).toBeCloseTo(0.75, 5)
+    expect(radToFrac(-Math.PI / 2)).toBe(0)
+    expect(computeSeamMicroLabels(geom.cx, geom.cy, geom.discRadius)).toHaveLength(4)
   })
 
   it('hit-tests all 7 concentric vinyl zones accurately and returns null outside the disc', () => {

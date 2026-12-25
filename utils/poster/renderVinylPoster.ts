@@ -5,6 +5,7 @@ import {
   TOP_GROOVE_BANDS,
   computePerimeterElements,
   computePosterGeometry,
+  computeSeamMicroLabels,
   formatColophonRows,
   fracToRad,
   type PosterDiscGeometry,
@@ -293,9 +294,12 @@ function drawStippledDiscoveryBand(
     data.totalPlays * 31 + (data.yearsCovered[0] ?? 0) * 7 + data.effectiveGrouping.length
   const rng = deterministicHash(402619 + seedOffset)
 
+  const startRad = fracToRad(0)
+  const endRad = fracToRad(1)
+
   for (const rBound of [stippleInner, stippleOuter]) {
     ctx.beginPath()
-    ctx.arc(cx, cy, rBound, 0, Math.PI * 2)
+    ctx.arc(cx, cy, rBound, startRad, endRad)
     ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.75)
     ctx.lineWidth = hairline * 0.75
     ctx.stroke()
@@ -376,7 +380,7 @@ function drawTopEntityGrooves(
     const maxBandWidth = rOut - rIn
 
     ctx.beginPath()
-    ctx.arc(cx, cy, bandMid, 0, Math.PI * 2)
+    ctx.arc(cx, cy, bandMid, fracToRad(0), fracToRad(1))
     ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.65)
     ctx.lineWidth = hairline * 0.75
     ctx.stroke()
@@ -431,7 +435,7 @@ function drawPeakBarcodeRing(
   const barcodeMaxLen = R * DISC_RINGS.barcodeMaxLen
 
   ctx.beginPath()
-  ctx.arc(cx, cy, barcodeBaseR, 0, Math.PI * 2)
+  ctx.arc(cx, cy, barcodeBaseR, fracToRad(0), fracToRad(1))
   ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.32)
   ctx.lineWidth = hairline * 0.7
   ctx.stroke()
@@ -469,7 +473,7 @@ function drawRulerAndCrown(
   ctx.save()
   const rulerR = R * 0.768
   ctx.beginPath()
-  ctx.arc(cx, cy, rulerR, 0, Math.PI * 2)
+  ctx.arc(cx, cy, rulerR, fracToRad(0), fracToRad(1))
   ctx.strokeStyle = hexToRgba(palette.inkPrimary, 0.52)
   ctx.lineWidth = hairline * 0.9
   ctx.stroke()
@@ -490,7 +494,7 @@ function drawRulerAndCrown(
   const crownMidR = R * DISC_RINGS.crownMid
   const crownThickness = R * DISC_RINGS.crownThickness
   ctx.beginPath()
-  ctx.arc(cx, cy, crownMidR, 0, Math.PI * 2)
+  ctx.arc(cx, cy, crownMidR, fracToRad(0), fracToRad(1))
   ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.55)
   ctx.lineWidth = hairline * 0.7
   ctx.stroke()
@@ -577,7 +581,7 @@ function drawPerimeterCalendar(
 ): void {
   ctx.save()
   ctx.beginPath()
-  ctx.arc(cx, cy, R, 0, Math.PI * 2)
+  ctx.arc(cx, cy, R, fracToRad(0), fracToRad(1))
   ctx.strokeStyle = hexToRgba(palette.inkPrimary, POSTER_LAYOUT.perimeterStrokeOpacity)
   ctx.lineWidth = Math.max(1, POSTER_LAYOUT.perimeterStrokeWidth * unit)
   ctx.stroke()
@@ -591,6 +595,17 @@ function drawPerimeterCalendar(
     ctx.strokeStyle = hexToRgba(palette.inkPrimary, tick.strokeOpacity)
     ctx.lineWidth = tick.strokeWidth
     ctx.stroke()
+  }
+
+  // Subtle radial scale micro-labels inside the 12 o'clock seam
+  const seamLabels = computeSeamMicroLabels(cx, cy, R)
+  const seamFontPx = Math.max(8, Math.round(9.5 * unit))
+  ctx.font = `400 ${seamFontPx}px "Source Serif 4", Georgia, serif`
+  ctx.fillStyle = hexToRgba(palette.inkMuted, 0.75)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (const sl of seamLabels) {
+    ctx.fillText(sl.text, sl.x, sl.y)
   }
 
   const monthFontPx = Math.round(POSTER_LAYOUT.monthLabelFontPx * unit)
