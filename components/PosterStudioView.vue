@@ -552,7 +552,7 @@ function onReplaceChange(e: Event): void {
           </div>
 
           <p class="export-spec tabular-nums">
-            {{ formatSpec.exportSpecLabel }} · Vector SVG
+            {{ formatSpec.exportSpecLabel }}
           </p>
 
           <Transition name="studio-feedback">
@@ -719,7 +719,8 @@ function onReplaceChange(e: Event): void {
 
 <style scoped>
 .studio-shell {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
   display: grid;
   grid-template-columns: 336px 1fr;
   background-color: var(--bg-paper);
@@ -738,7 +739,9 @@ function onReplaceChange(e: Event): void {
 }
 
 .press-ledger {
-  overflow: hidden;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
   border-right: 1px solid var(--border-hairline);
   background-color: var(--bg-paper);
   transition:
@@ -747,6 +750,7 @@ function onReplaceChange(e: Event): void {
 }
 
 .studio-shell.is-menu-collapsed .press-ledger {
+  overflow: hidden;
   border-right-color: transparent;
   pointer-events: none;
 }
@@ -755,10 +759,9 @@ function onReplaceChange(e: Event): void {
   width: 336px;
   min-width: 336px;
   min-height: 100%;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding: 32px 28px;
+  padding: 22px 24px 0;
   opacity: 1;
   transform: translateX(0);
   transition:
@@ -772,7 +775,7 @@ function onReplaceChange(e: Event): void {
 }
 
 .ledger-header {
-  padding-bottom: 20px;
+  padding-bottom: 14px;
   border-bottom: 1px solid var(--border-hairline);
 }
 
@@ -883,7 +886,7 @@ function onReplaceChange(e: Event): void {
 }
 
 .ledger-section {
-  padding: 18px 0;
+  padding: 13px 0;
   border-bottom: 1px solid var(--border-hairline);
 }
 
@@ -1012,6 +1015,8 @@ function onReplaceChange(e: Event): void {
 
 .ink-key-section {
   flex: 1;
+  border-bottom: 0;
+  padding-bottom: 16px;
 }
 
 .ink-key-header {
@@ -1131,7 +1136,15 @@ function onReplaceChange(e: Event): void {
 }
 
 .ledger-actions {
-  padding-top: 20px;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 14px 0 20px;
+  border-top: 1px solid var(--border-hairline);
+  background-color: var(--bg-paper);
+  transition:
+    background-color 0.22s var(--ease-out-expo),
+    border-color 0.22s var(--ease-out-expo);
 }
 
 .export-btn-group {
@@ -1145,13 +1158,14 @@ function onReplaceChange(e: Event): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  padding: 12px 14px;
+  gap: 8px;
+  padding: 11px 12px;
   border: 1px solid var(--ink-primary);
   border-radius: 8px;
   background-color: var(--ink-primary);
   color: var(--bg-paper);
-  font-size: 0.90625rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color 0.2s var(--ease-out-expo),
@@ -1309,12 +1323,13 @@ function onReplaceChange(e: Event): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 28px 40px;
-  min-height: 100dvh;
+  padding: 20px 36px;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .poster-frame-holder {
-  width: min(100%, calc((100dvh - 84px) * var(--poster-aspect, 0.75)));
+  width: min(100%, calc((100dvh - 88px) * var(--poster-aspect, 0.75)));
   max-width: 780px;
 }
 
@@ -1328,12 +1343,17 @@ function onReplaceChange(e: Event): void {
 @media (max-width: 960px) {
   .studio-shell,
   .studio-shell.is-menu-collapsed {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
     grid-template-columns: 1fr;
   }
 
   .poster-exhibition {
     order: -1;
+    height: auto;
     min-height: auto;
+    overflow: visible;
     padding: max(18px, env(safe-area-inset-top)) 16px 14px;
     transition: padding-top 0.3s var(--ease-out-expo);
   }
@@ -1353,6 +1373,8 @@ function onReplaceChange(e: Event): void {
   }
 
   .press-ledger {
+    height: auto;
+    overflow: hidden;
     display: grid;
     grid-template-rows: 1fr;
     border-right: 0;
@@ -1361,6 +1383,11 @@ function onReplaceChange(e: Event): void {
       grid-template-rows 0.36s var(--ease-out-expo),
       border-color 0.3s var(--ease-out-expo),
       background-color 0.22s var(--ease-out-expo);
+  }
+
+  .ledger-actions {
+    position: static;
+    padding: 16px 0 0;
   }
 
   .studio-shell.is-menu-collapsed .press-ledger {
