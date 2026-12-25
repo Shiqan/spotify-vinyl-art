@@ -7,7 +7,13 @@ import type {
   GroupingDimension,
   TimeScope,
 } from '~/utils/poster/aggregate'
-import type { LegendMode } from '~/utils/poster/layout'
+import {
+  POSTER_FORMATS,
+  POSTER_FORMAT_LIST,
+  type LegendMode,
+  type PosterFormat,
+} from '~/utils/poster/layout'
+import { exportPosterSvg } from '~/utils/poster/exportPosterSvg'
 import { exportHighResPosterPng } from '~/utils/poster/renderVinylPoster'
 
 const props = defineProps<{
@@ -16,6 +22,7 @@ const props = defineProps<{
   selectedScope: TimeScope
   selectedGrouping: GroupingDimension
   legendMode: LegendMode
+  selectedFormat: PosterFormat
   isParsing: boolean
   parseStatusMessage: string
   parseErrorMessage: string
@@ -25,6 +32,7 @@ const emit = defineEmits<{
   'update:selectedScope': [scope: TimeScope]
   'update:selectedGrouping': [grouping: GroupingDimension]
   'update:legendMode': [mode: LegendMode]
+  'update:selectedFormat': [format: PosterFormat]
   replaceFiles: [files: FileList | File[]]
   cancelParsing: []
   dismissError: []
@@ -33,13 +41,21 @@ const emit = defineEmits<{
 
 const isMenuCollapsed = ref(false)
 const isExporting = ref(false)
+const isExportingSvg = ref(false)
 const exportError = ref('')
 const isDraggingReplacement = ref(false)
 const isTimelinePlaying = ref(false)
 const sweepAngleFrac = ref<number | null>(null)
+const hoveredRankIdx = ref<number | null>(null)
+const pinnedRankIdx = ref<number | null>(null)
 let dragDepth = 0
 let sweepRafId: number | null = null
 let sweepLastMs = 0
+
+const formatSpec = computed(() => POSTER_FORMATS[props.selectedFormat])
+const highlightedRankIdx = computed<number | null>(
+  () => hoveredRankIdx.value ?? pinnedRankIdx.value,
+)
 
 const replaceInputRef = ref<HTMLInputElement | null>(null)
 const collapseBtnRef = ref<HTMLButtonElement | null>(null)
@@ -60,14 +76,31 @@ const activeDimensionHeading = computed(() => {
 
 const activeErrorMessage = computed(() => exportError.value || props.parseErrorMessage)
 
-// Clear transient export errors and stop timeline sweep whenever user adjusts poster parameters
+// Clear transient export errors, cross-highlight pin, and timeline sweep whenever user adjusts poster parameters
 watch(
-  () => [props.selectedScope, props.selectedGrouping, props.legendMode, props.archive],
+  () => [
+    props.selectedScope,
+    props.selectedGrouping,
+    props.legendMode,
+    props.selectedFormat,
+    props.archive,
+  ],
   () => {
     exportError.value = ''
+    hoveredRankIdx.value = null
+    pinnedRankIdx.value = null
     stopTimelineSweep()
   },
 )
+
+function togglePinnedRank(rankIdx: number): void {
+  pinnedRankIdx.value = pinnedRankIdx.value === rankIdx ? null : rankIdx
+}
+
+function clearRankHighlight(): void {
+  hoveredRankIdx.value = null
+  pinnedRankIdx.value = null
+}
 
 function stopTimelineSweep(): void {
   isTimelinePlaying.value = false
@@ -126,6 +159,10 @@ function resetDragState(): void {
 }
 
 function handleKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && pinnedRankIdx.value !== null) {
+    clearRankHighlight()
+    return
+  }
   if (e.key !== '[' || e.metaKey || e.ctrlKey || e.altKey) return
   const target = e.target as HTMLElement | null
   if (
@@ -166,12 +203,29 @@ async function handleDownloadPng(): Promise<void> {
   isExporting.value = true
   exportError.value = ''
   try {
-    await exportHighResPosterPng(props.posterData, props.legendMode)
+    await exportHighResPosterPng(props.posterData, props.legendMode, props.selectedFormat)
   } catch (err) {
     exportError.value =
-      err instanceof Error ? err.message : 'Could not render 300-DPI PNG.'
+      err instanceof Error ? err.message : 'Could not render high-resolution PNG.'
   } finally {
     isExporting.value = false
+  }
+}
+
+function handleDownloadSvg(): void {
+  if (isExportingSvg.value) return
+  isExportingSvg.value = true
+  exportError.value = ''
+  try {
+    exportPosterSvg(props.posterData, {
+      format: props.selectedFormat,
+      legendMode: props.legendMode,
+    })
+  } catch (err) {
+    exportError.value =
+      err instanceof Error ? err.message : 'Could not generate vector SVG.'
+  } finally {
+    isExportingSvg.value = false
   }
 }
 
@@ -398,37 +452,84 @@ function onStudioDrop(e: DragEvent): void {
           </div>
         </section>
 
-        <!-- Archival Ink Key Readout (always legible in the studio ledger) -->
+        <!-- 4. Print / Aspect Format Presets -->
+        <section class="ledger-section" aria-labelledby="format-heading">
+          <h2 id="format-heading" class="ledger-label">Print format</h2>
+          <div class="segmented-toggle segmented-toggle-3" role="group" aria-labelledby="format-heading">
+            <button
+              v-for="fmt in POSTER_FORMAT_LIST"
+              :key="fmt.id"
+              type="button"
+              class="segment-btn tabular-nums"
+              :class="{ 'is-active': selectedFormat === fmt.id }"
+              :aria-pressed="selectedFormat === fmt.id"
+              :title="fmt.label"
+              @click="emit('update:selectedFormat', fmt.id)"
+            >
+              {{ fmt.shortLabel }}
+            </button>
+          </div>
+        </section>
+
+        <!-- Archival Ink Key Readout (hover or click to cross-highlight on the disc) -->
         <section class="ledger-section ink-key-section" aria-labelledby="ink-key-heading">
           <div class="ink-key-header">
             <h2 id="ink-key-heading" class="ledger-label no-margin">
               {{ activeDimensionHeading }}
             </h2>
-            <span class="ledger-meta tabular-nums">
+            <button
+              v-if="pinnedRankIdx !== null"
+              type="button"
+              class="ink-reset-btn"
+              @click="clearRankHighlight"
+            >
+              Show all
+            </button>
+            <span v-else class="ledger-meta tabular-nums">
               {{ posterData.totalPlays.toLocaleString('en-US') }} plays
             </span>
           </div>
 
-          <ol v-if="posterData.topEntities.length > 0" class="ink-key-list">
+          <ol
+            v-if="posterData.topEntities.length > 0"
+            class="ink-key-list"
+            @pointerleave="hoveredRankIdx = null"
+          >
             <li
-              v-for="entity in posterData.topEntities"
+              v-for="(entity, idx) in posterData.topEntities"
               :key="entity.key"
-              class="ink-key-item"
+              class="ink-key-row"
             >
-              <span
-                class="ink-swatch"
-                :style="{ backgroundColor: entity.colorHex }"
-                :title="entity.inkName"
-              />
-              <div class="ink-entity-copy">
-                <span class="ink-entity-name" :title="entity.label">{{ entity.label }}</span>
-                <span v-if="entity.sublabel" class="ink-entity-sub" :title="entity.sublabel">
-                  {{ entity.sublabel }}
+              <button
+                type="button"
+                class="ink-key-item"
+                :class="{
+                  'is-highlighted': highlightedRankIdx === idx,
+                  'is-pinned': pinnedRankIdx === idx,
+                  'is-dimmed': highlightedRankIdx !== null && highlightedRankIdx !== idx,
+                }"
+                :aria-pressed="pinnedRankIdx === idx"
+                :title="`Click to isolate ${entity.label} on the record`"
+                @pointerenter="hoveredRankIdx = idx"
+                @focus="hoveredRankIdx = idx"
+                @blur="hoveredRankIdx = null"
+                @click="togglePinnedRank(idx)"
+              >
+                <span
+                  class="ink-swatch"
+                  :style="{ backgroundColor: entity.colorHex }"
+                  :title="entity.inkName"
+                />
+                <div class="ink-entity-copy">
+                  <span class="ink-entity-name" :title="entity.label">{{ entity.label }}</span>
+                  <span v-if="entity.sublabel" class="ink-entity-sub" :title="entity.sublabel">
+                    {{ entity.sublabel }}
+                  </span>
+                </div>
+                <span class="ink-entity-time tabular-nums">
+                  {{ formatDuration(entity.minutes) }}
                 </span>
-              </div>
-              <span class="ink-entity-time tabular-nums">
-                {{ formatDuration(entity.minutes) }}
-              </span>
+              </button>
             </li>
           </ol>
 
@@ -439,35 +540,47 @@ function onStudioDrop(e: DragEvent): void {
 
         <!-- Export & Archive Actions -->
         <div class="ledger-actions">
-          <button
-            type="button"
-            class="export-btn"
-            :disabled="isExporting || isParsing"
-            @click="handleDownloadPng"
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
+          <div class="export-btn-group">
+            <button
+              type="button"
+              class="export-btn"
+              :disabled="isExporting || isParsing"
+              @click="handleDownloadPng"
             >
-              <path
-                d="M8 2.25V10.25M8 10.25L4.75 7M8 10.25L11.25 7M2.75 13H13.25"
-                stroke="currentColor"
-                stroke-width="1.25"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            <span>
-              {{ isExporting ? 'Pressing 300-DPI PNG…' : 'Download 300-DPI PNG' }}
-            </span>
-          </button>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <path
+                  d="M8 2.25V10.25M8 10.25L4.75 7M8 10.25L11.25 7M2.75 13H13.25"
+                  stroke="currentColor"
+                  stroke-width="1.25"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span>
+                {{ isExporting ? 'Pressing PNG…' : formatSpec.pngButtonLabel }}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="export-svg-btn"
+              :disabled="isExportingSvg || isParsing"
+              title="Download scalable vector SVG for print shops or editing"
+              @click="handleDownloadSvg"
+            >
+              <span>{{ isExportingSvg ? '…' : 'SVG' }}</span>
+            </button>
+          </div>
 
           <p class="export-spec tabular-nums">
-            3600 × 4800 px · 12 × 16″ archival print
+            {{ formatSpec.exportSpecLabel }} · Vector SVG
           </p>
 
           <Transition name="studio-feedback">
@@ -591,11 +704,16 @@ function onStudioDrop(e: DragEvent): void {
         </div>
       </Transition>
 
-      <div class="poster-frame-holder">
+      <div
+        class="poster-frame-holder"
+        :style="{ '--poster-aspect': String(formatSpec.aspectRatio) }"
+      >
         <PosterCanvasStage
           :data="posterData"
           :legend-mode="legendMode"
+          :format="selectedFormat"
           :sweep-angle-frac="sweepAngleFrac"
+          :highlighted-rank-idx="highlightedRankIdx"
         />
         <div class="exhibition-footer-row">
           <p class="inspection-hint">
@@ -938,19 +1056,65 @@ function onStudioDrop(e: DragEvent): void {
 
 .ink-key-list {
   list-style: none;
-  margin: 0;
+  margin: 0 -8px;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 2px;
+}
+
+.ink-key-row {
+  margin: 0;
+  padding: 0;
 }
 
 .ink-key-item {
+  width: 100%;
   display: grid;
   grid-template-columns: 10px 1fr auto;
   align-items: baseline;
   gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font: inherit;
   font-size: 0.875rem;
+  cursor: pointer;
+  transition:
+    opacity 0.18s var(--ease-out-expo),
+    background-color 0.18s var(--ease-out-expo),
+    border-color 0.18s var(--ease-out-expo);
+}
+
+.ink-key-item:hover,
+.ink-key-item.is-highlighted {
+  background-color: var(--surface-hover-subtle);
+}
+
+.ink-key-item.is-pinned {
+  border-color: var(--border-control);
+  background-color: var(--surface-hover-subtle);
+}
+
+.ink-key-item.is-dimmed {
+  opacity: 0.42;
+}
+
+.ink-reset-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.75rem;
+  color: var(--accent-terracotta);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.ink-reset-btn:hover {
+  color: var(--ink-primary);
 }
 
 .ink-swatch {
@@ -998,18 +1162,24 @@ function onStudioDrop(e: DragEvent): void {
   padding-top: 20px;
 }
 
+.export-btn-group {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
 .export-btn {
   width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 9px;
-  padding: 12px 16px;
+  padding: 12px 14px;
   border: 1px solid var(--ink-primary);
   border-radius: 8px;
   background-color: var(--ink-primary);
   color: var(--bg-paper);
-  font-size: 0.9375rem;
+  font-size: 0.90625rem;
   cursor: pointer;
   transition:
     background-color 0.2s var(--ease-out-expo),
@@ -1024,6 +1194,35 @@ function onStudioDrop(e: DragEvent): void {
 
 .export-btn:disabled {
   opacity: 0.6;
+  cursor: wait;
+}
+
+.export-svg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--ink-primary);
+  font-size: 0.84375rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition:
+    background-color 0.18s var(--ease-out-expo),
+    border-color 0.18s var(--ease-out-expo),
+    color 0.18s var(--ease-out-expo);
+}
+
+.export-svg-btn:hover:not(:disabled) {
+  border-color: var(--ink-primary);
+  background-color: var(--surface-hover-subtle);
+}
+
+.export-svg-btn:disabled {
+  opacity: 0.5;
   cursor: wait;
 }
 
@@ -1143,7 +1342,7 @@ function onStudioDrop(e: DragEvent): void {
 }
 
 .poster-frame-holder {
-  width: min(100%, calc((100dvh - 84px) * 0.75));
+  width: min(100%, calc((100dvh - 84px) * var(--poster-aspect, 0.75)));
   max-width: 780px;
 }
 
