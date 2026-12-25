@@ -2,8 +2,21 @@
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useThemeMode } from '~/composables/useThemeMode'
 import { createDemoArchive } from '~/utils/adapters/demo'
-import { aggregatePosterData } from '~/utils/poster/aggregate'
+import {
+  aggregatePosterData,
+  applyPosterPresentation,
+  type AggregatedPosterData,
+} from '~/utils/poster/aggregate'
 import { renderVinylArtwork } from '~/utils/poster/renderVinylPoster'
+
+let cachedBasePreviewData: AggregatedPosterData | null = null
+
+function getBasePreviewData(): AggregatedPosterData {
+  if (!cachedBasePreviewData) {
+    cachedBasePreviewData = aggregatePosterData(createDemoArchive(), 2026, 'artists', 'light')
+  }
+  return cachedBasePreviewData
+}
 
 const props = defineProps<{
   /** Speed up subtle rotation when dropzone is hovered, dragged over, or actively parsing */
@@ -21,6 +34,7 @@ let currentVelocityPer60HzFrame = 0.05
 let lastTimestamp = 0
 let prefersReducedMotion = false
 let mediaQuery: MediaQueryList | null = null
+let isUnmounted = false
 
 function drawPreviewDisc(): void {
   const canvas = canvasRef.value
@@ -38,8 +52,7 @@ function drawPreviewDisc(): void {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
-  const demo = createDemoArchive()
-  const previewData = aggregatePosterData(demo, 2026, 'artists', resolvedTheme.value)
+  const previewData = applyPosterPresentation(getBasePreviewData(), resolvedTheme.value)
 
   renderVinylArtwork(ctx, previewData, {
     width: targetPx,
@@ -102,9 +115,7 @@ function handleVisibilityChange(): void {
 }
 
 onMounted(async () => {
-  if (document.fonts?.ready) {
-    await document.fonts.ready
-  }
+  isUnmounted = false
   drawPreviewDisc()
 
   mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -113,6 +124,13 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
 
   startLoopIfAllowed()
+
+  if (document.fonts?.ready) {
+    await document.fonts.ready
+    if (!isUnmounted) {
+      drawPreviewDisc()
+    }
+  }
 })
 
 watch(resolvedTheme, () => {
@@ -120,6 +138,7 @@ watch(resolvedTheme, () => {
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
   stopLoop()
   mediaQuery?.removeEventListener('change', handleMotionPreferenceChange)
   document.removeEventListener('visibilitychange', handleVisibilityChange)

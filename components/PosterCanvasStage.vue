@@ -66,6 +66,7 @@ const KEYBOARD_SLICE_STEPS = 12
 
 let resizeObserver: ResizeObserver | null = null
 let resizeRafId: number | null = null
+let isUnmounted = false
 
 const formatSpec = computed(() => POSTER_FORMATS[props.format])
 const posterPalette = computed(() => getPosterPalette(props.data.theme))
@@ -423,6 +424,7 @@ function handleDocumentPointerDown(e: PointerEvent): void {
 
 function handleKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape' && hoverInspection.value) {
+    e.preventDefault()
     dismissInspection()
   }
 }
@@ -468,9 +470,20 @@ function scheduleRedraw(): void {
 }
 
 watch(
-  () => [props.data, props.legendMode, props.format],
+  () => [props.data.buckets, props.data.dotMatrix, props.legendMode, props.format],
   async () => {
     dismissInspection()
+    await nextTick()
+    redrawCanvas()
+  },
+)
+
+watch(
+  () => props.data.theme,
+  async () => {
+    if (hoverInspection.value) {
+      dismissInspection()
+    }
     await nextTick()
     redrawCanvas()
   },
@@ -484,13 +497,10 @@ watch(
 )
 
 onMounted(async () => {
+  isUnmounted = false
   window.addEventListener('keydown', handleKeydown)
   document.addEventListener('pointerdown', handleDocumentPointerDown)
 
-  if (document.fonts?.ready) {
-    await document.fonts.ready
-    fontsReadyTick.value++
-  }
   redrawCanvas()
 
   if (typeof ResizeObserver !== 'undefined' && containerRef.value) {
@@ -499,9 +509,17 @@ onMounted(async () => {
     })
     resizeObserver.observe(containerRef.value)
   }
+
+  if (document.fonts?.ready) {
+    await document.fonts.ready
+    if (isUnmounted) return
+    fontsReadyTick.value++
+    redrawCanvas()
+  }
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
   window.removeEventListener('keydown', handleKeydown)
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
   resizeObserver?.disconnect()
@@ -515,6 +533,7 @@ onBeforeUnmount(() => {
   <div ref="stageWrapRef" class="poster-stage-wrap">
     <figure
       ref="containerRef"
+      role="region"
       class="poster-sheet"
       :class="{ 'is-inspecting': Boolean(hoverInspection) }"
       :style="posterSheetStyle"
@@ -527,14 +546,14 @@ onBeforeUnmount(() => {
       @blur="handleFigureBlur"
     >
       <!-- High-DPI Canvas layer: paper grain, stippled ring, etched vinyl grooves & 7-ring dot matrix -->
-      <canvas ref="canvasRef" class="poster-canvas-layer" />
+      <canvas ref="canvasRef" class="poster-canvas-layer" aria-hidden="true" />
 
       <!-- Razor-sharp Vector SVG layer (DESIGN.md §6): 1px frame, calendar axis, date labels, header, footer & hover highlights -->
       <svg
         class="poster-svg-layer"
         :viewBox="`0 0 ${layout.width} ${layout.height}`"
         xmlns="http://www.w3.org/2000/svg"
-        role="img"
+        aria-hidden="true"
       >
         <!-- Outer 1px archival print hairline frame -->
         <rect
@@ -829,6 +848,7 @@ onBeforeUnmount(() => {
             :x2="layout.annotated.sparkRight"
             :y2="layout.annotated.sparkBottom"
             stroke="var(--stage-border-hairline)"
+            stroke-opacity="0.85"
             :stroke-width="Math.max(0.75, 0.9 * layout.unit)"
           />
           <path
@@ -857,6 +877,7 @@ onBeforeUnmount(() => {
             :x2="layout.colophon.ruleX2"
             :y2="layout.colophon.ruleY"
             stroke="var(--stage-border-hairline)"
+            stroke-opacity="0.95"
             :stroke-width="Math.max(1, 0.9 * layout.unit)"
           />
           <g
@@ -1031,7 +1052,7 @@ onBeforeUnmount(() => {
   font-size: 9.5px;
   letter-spacing: 0.04em;
   fill: var(--stage-ink-muted);
-  fill-opacity: 1;
+  fill-opacity: 0.78;
 }
 
 .annotated-callout-title {
@@ -1127,6 +1148,7 @@ onBeforeUnmount(() => {
   width: 8.5px;
   height: 8.5px;
   border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.28);
   flex-shrink: 0;
 }
 

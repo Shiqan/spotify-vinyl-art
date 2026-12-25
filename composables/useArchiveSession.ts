@@ -120,8 +120,14 @@ export function useArchiveSession() {
 
   async function hydrateFromIndexedDB(): Promise<void> {
     if (typeof window === 'undefined') return
+    const generation = activeParseGeneration
     const cached = await loadArchiveFromCache()
-    if (cached) {
+    if (
+      cached &&
+      generation === activeParseGeneration &&
+      !activeArchive.value &&
+      !isParsing.value
+    ) {
       applyLoadedArchive(cached)
     }
   }
@@ -211,6 +217,7 @@ export function useArchiveSession() {
 
   function loadDemoData(): void {
     cancelParsing(false)
+    activeParseGeneration++
     parseErrorMessage.value = ''
     const demo = createDemoArchive()
     applyLoadedArchive(demo)
@@ -218,6 +225,7 @@ export function useArchiveSession() {
 
   async function clearSessionData(): Promise<void> {
     cancelParsing(false)
+    const generation = ++activeParseGeneration
     const wasDemo = Boolean(activeArchive.value?.isDemo)
     activeArchive.value = null
     parseErrorMessage.value = ''
@@ -225,7 +233,12 @@ export function useArchiveSession() {
     if (wasDemo) {
       // Exiting demo mode should not destroy a real user archive cached in IndexedDB
       const cached = await loadArchiveFromCache()
-      if (cached) {
+      if (
+        cached &&
+        generation === activeParseGeneration &&
+        !activeArchive.value &&
+        !isParsing.value
+      ) {
         applyLoadedArchive(cached)
       }
       return

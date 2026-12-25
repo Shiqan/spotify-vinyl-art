@@ -137,6 +137,14 @@ watch(
   },
 )
 
+watch(
+  () => props.posterStockPreference,
+  () => {
+    exportError.value = ''
+    exportSuccess.value = ''
+  },
+)
+
 function onYearSelectChange(e: Event): void {
   const val = (e.target as HTMLSelectElement).value
   if (!val) return
@@ -234,6 +242,7 @@ function toggleTimelineSweep(): void {
         stopTimelineSweep()
         return
       }
+      if (typeof document !== 'undefined' && document.hidden) return
       sweepAngleFrac.value = (((sweepAngleFrac.value ?? 0) + 1 / 12) % 1)
     }, 1200)
     return
@@ -259,6 +268,7 @@ async function toggleMenu(restoreFocus = false): Promise<void> {
 }
 
 function handleKeydown(e: KeyboardEvent): void {
+  if (e.defaultPrevented) return
   if (e.key === 'Escape') {
     if (isConfirmingClear.value) {
       cancelClearConfirm()
@@ -266,6 +276,10 @@ function handleKeydown(e: KeyboardEvent): void {
     }
     if (pinnedRankIdx.value !== null) {
       clearRankHighlight()
+      return
+    }
+    if (isTimelinePlaying.value) {
+      stopTimelineSweep()
       return
     }
   }
@@ -378,7 +392,7 @@ function onReplaceChange(e: Event): void {
       id="press-ledger-panel"
       class="press-ledger"
       aria-label="Poster configuration"
-      :aria-hidden="isMenuCollapsed"
+      :aria-hidden="isMenuCollapsed || undefined"
       :inert="isMenuCollapsed || undefined"
     >
       <div class="press-ledger-inner">
@@ -1281,9 +1295,17 @@ function onReplaceChange(e: Event): void {
 }
 
 .poster-title-input:focus {
-  outline: none;
   border-color: var(--ink-primary);
   background-color: var(--surface-hover-subtle);
+}
+
+.poster-title-input:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.poster-title-input:focus-visible {
+  outline: 1.5px solid var(--accent-terracotta);
+  outline-offset: 2px;
 }
 
 .title-clear-btn {
@@ -1456,6 +1478,7 @@ function onReplaceChange(e: Event): void {
   width: 9px;
   height: 9px;
   border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.28);
   transform: translateY(-1px);
   transition: background-color 0.22s var(--ease-out-expo);
 }
@@ -1814,6 +1837,23 @@ function onReplaceChange(e: Event): void {
   .year-select,
   .segment-btn {
     min-height: 44px;
+  }
+
+  .poster-title-input {
+    min-height: 44px;
+    padding-right: 44px;
+    font-size: 1rem;
+  }
+
+  .title-clear-btn {
+    right: 0;
+    width: 44px;
+    height: 44px;
+  }
+
+  .ink-reset-btn {
+    min-height: 44px;
+    padding: 0 6px;
   }
 
   .ink-key-item {
