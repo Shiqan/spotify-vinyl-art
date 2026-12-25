@@ -248,6 +248,111 @@ export interface FormattedColophonItem {
   text: string
 }
 
+export interface PositionedColophonItem extends FormattedColophonItem {
+  dotX: number
+  dotY: number
+  dotR: number
+  textX: number
+  textY: number
+}
+
+export interface PositionedColophonRow {
+  y: number
+  scale: number
+  items: PositionedColophonItem[]
+}
+
+/**
+ * Heuristic proportional width estimator for serif text when Canvas `measureText`
+ * is unavailable (e.g. SSR or headless tests).
+ */
+export function estimateSerifTextWidth(text: string, fontPx: number, trackingEm = 0): number {
+  if (text.length === 0) return 0
+  let emSum = 0
+  for (const ch of text) {
+    if (ch === ' ') emSum += 0.28
+    else if (ch === '·' || ch === '.' || ch === ',' || ch === ':' || ch === 'i' || ch === 'l' || ch === 'I' || ch === '1') {
+      emSum += 0.3
+    } else if (ch === 'm' || ch === 'w' || ch === 'M' || ch === 'W' || ch === '—') {
+      emSum += 0.82
+    } else if (ch >= 'A' && ch <= 'Z') {
+      emSum += 0.66
+    } else {
+      emSum += 0.52
+    }
+  }
+  const trackingWidth = trackingEm * fontPx * Math.max(0, text.length - 1)
+  return emSum * fontPx + trackingWidth
+}
+
+/**
+ * Compute uniform scale factor (<= 1) so wide tracked headers or footers never clip outside the poster frame.
+ */
+export function computeTrackedTextScale(
+  text: string,
+  fontPx: number,
+  trackingEm: number,
+  maxWidth: number,
+  measureTextWidth?: (text: string) => number,
+): number {
+  if (!text || maxWidth <= 0) return 1
+  const chars = Array.from(text)
+  const measured = measureTextWidth
+    ? measureTextWidth(text) + fontPx * trackingEm * Math.max(0, chars.length - 1)
+    : estimateSerifTextWidth(text, fontPx, trackingEm)
+  return measured > maxWidth ? maxWidth / measured : 1
+}
+
+/**
+ * Compute exact centered, width-clamped colophon rows shared across the interactive SVG stage,
+ * 300-DPI PNG renderer, and standalone vector SVG exporter.
+ */
+export function computeColophonLayout(
+  topEntities: readonly RankedEntity[],
+  layout: PosterComputedLayout,
+  measureTextWidth?: (text: string) => number,
+): PositionedColophonRow[] {
+  const { cx, width: posterWidth, unit, colophon } = layout
+  if (!colophon.visible || topEntities.length === 0) return []
+
+  const rows = formatColophonRows(topEntities)
+  const dotR = colophon.dotRadius
+  const itemGap = colophon.itemGap
+  const swatchGap = colophon.swatchGap
+  const rowGap = colophon.rowGap
+  const maxContentW = posterWidth * 0.84
+
+  const measure = (text: string) =>
+    measureTextWidth
+      ? measureTextWidth(text)
+      : estimateSerifTextWidth(text, colophon.fontPx, 0)
+
+  return rows.map((row, rIdx) => {
+    const y = colophon.topY + 8 * unit + rIdx * rowGap
+    const itemWidths = row.map((entry) => dotR * 2 + swatchGap + measure(entry.text))
+    const totalRowW =
+      itemWidths.reduce((a, b) => a + b, 0) + itemGap * Math.max(0, row.length - 1)
+    const scale = totalRowW > maxContentW ? maxContentW / totalRowW : 1
+
+    let cursorX = cx - totalRowW / 2
+    const items: PositionedColophonItem[] = row.map((entry, i) => {
+      const dotX = cursorX + dotR
+      const textX = cursorX + dotR * 2 + swatchGap
+      cursorX += itemWidths[i]! + itemGap
+      return {
+        ...entry,
+        dotX,
+        dotY: y,
+        dotR,
+        textX,
+        textY: y + 0.5 * unit,
+      }
+    })
+
+    return { y, scale, items }
+  })
+}
+
 export const DISC_SEAM_DEG = 5.5
 const DISC_SEAM_RAD = (DISC_SEAM_DEG * Math.PI) / 180
 const HALF_SEAM_RAD = DISC_SEAM_RAD / 2

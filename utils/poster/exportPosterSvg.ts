@@ -1,5 +1,6 @@
 import type { AggregatedPosterData } from './aggregate'
 import { triggerBlobDownload } from './download'
+import { loadEmbeddedPosterFontCss } from './fonts'
 import {
   DISC_RINGS,
   POSTER_FORMATS,
@@ -9,14 +10,15 @@ import {
   buildOpenDiscArcPath,
   buildPosterExportFilename,
   computeAnnotatedCallouts,
+  computeColophonLayout,
   computeDotMatrixMetrics,
   computeEraTransitionHatchLines,
   computeGrooveRuns,
   computePerimeterElements,
   computePosterLayout,
   computeSeamMicroLabels,
+  computeTrackedTextScale,
   deterministicHash,
-  formatColophonRows,
   fracToRad,
   type LegendMode,
   type PosterFormat,
@@ -27,6 +29,10 @@ export interface ExportSvgOptions {
   format?: PosterFormat
   legendMode?: LegendMode
   theme?: PosterTheme
+  /** Optional `@font-face` CSS block (with base64 WOFF2 data URIs) to embed inside `<defs><style>` */
+  embeddedFontCss?: string
+  /** Optional text width measurer for exact colophon & header scaling in browser environments */
+  measureTextWidth?: (text: string, font: string) => number
 }
 
 function escXml(str: string): string {
@@ -73,12 +79,14 @@ export function buildPosterSvgString(
   const hairline = Math.max(0.75, 0.9 * unit)
 
   const parts: string[] = []
+  const embeddedCss = options.embeddedFontCss?.trim() ?? ''
   parts.push(
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${spec.svgPhysicalWidth}" height="${spec.svgPhysicalHeight}" viewBox="0 0 ${width} ${height}">`,
     `<title>${escXml(data.headerTitle)} — ${escXml(data.footerSubtitle)}</title>`,
     `<defs>`,
     `<style>`,
+    ...(embeddedCss ? [embeddedCss] : []),
     `.display-font { font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif; }`,
     `.serif-font { font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-variant-numeric: tabular-nums; }`,
     `</style>`,
@@ -392,11 +400,39 @@ export function buildPosterSvgString(
   }
   parts.push(`</g>`)
 
-  // 9. Poster Header & Footer
+  // 9. Poster Header & Footer (width-clamped to 84% of poster width so custom titles never clip)
+  const maxTextSpan = width * 0.84
+  const headerUpper = data.headerTitle.toUpperCase()
+  const footerUpper = data.footerSubtitle.toUpperCase()
+  const headerFontSpec = `500 ${header.fontPx}px "Cormorant Garamond", Georgia, serif`
+  const footerFontSpec = `400 ${footer.fontPx}px "Source Serif 4", Georgia, serif`
+  const headerScale = computeTrackedTextScale(
+    headerUpper,
+    header.fontPx,
+    header.trackingEm,
+    maxTextSpan,
+    options.measureTextWidth ? (t) => options.measureTextWidth!(t, headerFontSpec) : undefined,
+  )
+  const footerScale = computeTrackedTextScale(
+    footerUpper,
+    footer.fontPx,
+    footer.trackingEm,
+    maxTextSpan,
+    options.measureTextWidth ? (t) => options.measureTextWidth!(t, footerFontSpec) : undefined,
+  )
+  const headerTransform =
+    headerScale < 0.999
+      ? ` transform="translate(${n(header.x)}, ${n(header.y)}) scale(${n(headerScale)}) translate(${n(-header.x)}, ${n(-header.y)})"`
+      : ''
+  const footerTransform =
+    footerScale < 0.999
+      ? ` transform="translate(${n(footer.x)}, ${n(footer.y)}) scale(${n(footerScale)}) translate(${n(-footer.x)}, ${n(-footer.y)})"`
+      : ''
+
   parts.push(`<g id="poster-typography">`)
   parts.push(
-    `<text x="${n(header.x)}" y="${n(header.y)}" text-anchor="middle" class="display-font" font-size="${header.fontPx}" font-weight="500" letter-spacing="${header.trackingEm}em" fill="${palette.inkPrimary}">${escXml(data.headerTitle.toUpperCase())}</text>`,
-    `<text x="${n(footer.x)}" y="${n(footer.y)}" text-anchor="middle" class="serif-font" font-size="${footer.fontPx}" font-weight="400" letter-spacing="${footer.trackingEm}em" fill="${palette.inkPrimary}">${escXml(data.footerSubtitle.toUpperCase())}</text>`,
+    `<text x="${n(header.x)}" y="${n(header.y)}" text-anchor="middle" class="display-font" font-size="${header.fontPx}" font-weight="500" letter-spacing="${header.trackingEm}em" fill="${palette.inkPrimary}"${headerTransform}>${escXml(headerUpper)}</text>`,
+    `<text x="${n(footer.x)}" y="${n(footer.y)}" text-anchor="middle" class="serif-font" font-size="${footer.fontPx}" font-weight="400" letter-spacing="${footer.trackingEm}em" fill="${palette.inkPrimary}"${footerTransform}>${escXml(footerUpper)}</text>`,
   )
   parts.push(`</g>`)
 
@@ -464,33 +500,37 @@ export function buildPosterSvgString(
     parts.push(`</g>`)
   }
 
-  // 11. Pure-Vector Colophon Legend (no foreignObject so Illustrator/Inkscape/Affinity open it cleanly)
+  // 11. Pure-Vector Colophon Legend (shared layout math with screen stage & PNG renderer; width-clamped)
   if (colophon.visible && data.topEntities.length > 0) {
     parts.push(`<g id="colophon-legend">`)
     parts.push(
       `<line x1="${n(colophon.ruleX1)}" y1="${n(colophon.ruleY)}" x2="${n(colophon.ruleX2)}" y2="${n(colophon.ruleY)}" stroke="${palette.borderHairline}" stroke-opacity="0.95" stroke-width="${n(Math.max(1, 0.9 * unit))}" />`,
     )
 
-    const rows = formatColophonRows(data.topEntities)
-    const approxCharW = colophon.fontPx * 0.53
-    rows.forEach((row, rIdx) => {
-      const y = colophon.topY + 8 * unit + rIdx * colophon.rowGap
-      const itemWidths = row.map(
-        (entry) => colophon.dotRadius * 2 + colophon.swatchGap + entry.text.length * approxCharW,
-      )
-      const totalRowW =
-        itemWidths.reduce((a, b) => a + b, 0) + colophon.itemGap * (row.length - 1)
-      let cursorX = cx - totalRowW / 2
+    const colophonFontSpec = `400 ${colophon.fontPx}px "Source Serif 4", Georgia, serif`
+    const rows = computeColophonLayout(
+      data.topEntities,
+      layout,
+      options.measureTextWidth ? (t) => options.measureTextWidth!(t, colophonFontSpec) : undefined,
+    )
 
-      for (let i = 0; i < row.length; i++) {
-        const entry = row[i]!
+    for (const row of rows) {
+      const needsScale = row.scale < 0.999
+      if (needsScale) {
         parts.push(
-          `<circle cx="${n(cursorX + colophon.dotRadius)}" cy="${n(y)}" r="${n(colophon.dotRadius)}" fill="${entry.colorHex}" fill-opacity="0.88" />`,
-          `<text x="${n(cursorX + colophon.dotRadius * 2 + colophon.swatchGap)}" y="${n(y + 0.5 * unit)}" dominant-baseline="central" class="serif-font" font-size="${colophon.fontPx}" font-weight="400" fill="${palette.inkMuted}">${escXml(entry.text)}</text>`,
+          `<g transform="translate(${n(cx)}, ${n(row.y)}) scale(${n(row.scale)}) translate(${n(-cx)}, ${n(-row.y)})">`,
         )
-        cursorX += itemWidths[i]! + colophon.itemGap
       }
-    })
+      for (const entry of row.items) {
+        parts.push(
+          `<circle cx="${n(entry.dotX)}" cy="${n(entry.dotY)}" r="${n(entry.dotR)}" fill="${entry.colorHex}" fill-opacity="0.88" />`,
+          `<text x="${n(entry.textX)}" y="${n(entry.textY)}" dominant-baseline="central" class="serif-font" font-size="${colophon.fontPx}" font-weight="400" fill="${palette.inkMuted}">${escXml(entry.text)}</text>`,
+        )
+      }
+      if (needsScale) {
+        parts.push(`</g>`)
+      }
+    }
     parts.push(`</g>`)
   }
 
@@ -498,16 +538,37 @@ export function buildPosterSvgString(
   return parts.join('\n')
 }
 
+function createBrowserTextMeasurer(): ((text: string, font: string) => number) | undefined {
+  if (typeof document === 'undefined') return undefined
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+  return (text: string, font: string) => {
+    ctx.font = font
+    return ctx.measureText(text).width
+  }
+}
+
 /**
- * Trigger a browser download of the vector SVG poster.
+ * Trigger a browser download of the standalone vector SVG poster with embedded self-hosted fonts.
  */
-export function exportPosterSvg(
+export async function exportPosterSvg(
   data: AggregatedPosterData,
   options: ExportSvgOptions = {},
-): void {
+): Promise<void> {
   if (typeof document === 'undefined') return
+  if (document.fonts?.ready) {
+    await document.fonts.ready
+  }
   const format: PosterFormat = options.format ?? 'poster-3-4'
-  const svgString = buildPosterSvgString(data, options)
+  const embeddedFontCss =
+    options.embeddedFontCss ?? (await loadEmbeddedPosterFontCss())
+  const measureTextWidth = options.measureTextWidth ?? createBrowserTextMeasurer()
+  const svgString = buildPosterSvgString(data, {
+    ...options,
+    embeddedFontCss,
+    measureTextWidth,
+  })
   const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' })
   const filename = buildPosterExportFilename(data, format, 'svg')
   triggerBlobDownload(blob, filename)

@@ -8,14 +8,18 @@ import {
   buildOpenDiscArcPath,
   buildPosterExportFilename,
   catmullRomValue,
+  computeColophonLayout,
   computeDotMatrixMetrics,
   computeEraTransitionHatchLines,
   computeGrooveRuns,
   computePosterGeometry,
+  computePosterLayout,
+  computeTrackedTextScale,
   deterministicHash,
   fracToRad,
   truncateLabel,
 } from '../utils/poster/layout'
+import { buildPosterSvgString } from '../utils/poster/exportPosterSvg'
 import {
   DARK_POSTER_COLORS,
   DARK_TOP_FIVE_INKS,
@@ -317,6 +321,47 @@ describe('utils/poster/layout.ts', () => {
         'svg',
       ),
     ).toBe('how-2026-sounded-dark-vector.svg')
+  })
+
+  it('clamps wide colophon rows and long custom titles in both layout helper and standalone SVG export', () => {
+    const plays: NormalizedPlay[] = [
+      makePlay(2026, 0, 5, 600, 'Extremely Long Progressive Rock Band Name Alpha'),
+      makePlay(2026, 1, 5, 500, 'Another Very Long Ambient Electronic Duo Beta'),
+      makePlay(2026, 2, 5, 450, 'Third Remarkably Long Shoegaze Collective Gamma'),
+      makePlay(2026, 3, 5, 400, 'Fourth Artist'),
+      makePlay(2026, 4, 5, 350, 'Fifth Artist'),
+    ]
+    const agg = aggregatePosterData(makeArchive(plays, [2026]), 2026, 'artists', 'light')
+    const longTitled = {
+      ...agg,
+      headerTitle: 'A VERY LONG CUSTOM POSTER TITLE FOR TESTING CLAMPING',
+    }
+    const layout = computePosterLayout(1200, 'poster', 'colophon', 'poster-3-4')
+
+    const rows = computeColophonLayout(longTitled.topEntities, layout, (t) => t.length * 14)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.scale).toBeLessThan(1)
+
+    const titleScale = computeTrackedTextScale(
+      longTitled.headerTitle,
+      layout.header.fontPx,
+      layout.header.trackingEm,
+      layout.width * 0.84,
+    )
+    expect(titleScale).toBeLessThan(1)
+
+    const fakeFontCss =
+      '@font-face { font-family: "Cormorant Garamond"; src: url("data:font/woff2;base64,AAAA") format("woff2"); }'
+    const svg = buildPosterSvgString(longTitled, {
+      format: 'poster-3-4',
+      legendMode: 'colophon',
+      embeddedFontCss: fakeFontCss,
+      measureTextWidth: (t) => t.length * 14,
+    })
+
+    expect(svg).toContain(fakeFontCss)
+    expect(svg).toContain('scale(')
+    expect(svg).not.toContain('<foreignObject')
   })
 })
 
