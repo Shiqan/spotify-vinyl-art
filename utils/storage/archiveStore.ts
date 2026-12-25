@@ -27,27 +27,47 @@ function openDatabase(): Promise<IDBDatabase> {
   })
 }
 
+async function withArchiveStore<T = void>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore, tx: IDBTransaction) => Promise<T> | void,
+): Promise<T> {
+  const db = await openDatabase()
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, mode)
+      const store = tx.objectStore(STORE_NAME)
+      let settled = false
+
+      const finish = (fn: () => void) => {
+        if (settled) return
+        settled = true
+        fn()
+      }
+
+      tx.onerror = () => finish(() => reject(tx.error ?? new Error('IndexedDB transaction failed.')))
+      tx.onabort = () => finish(() => reject(tx.error ?? new Error('IndexedDB transaction aborted.')))
+
+      const result = run(store, tx)
+      if (result) {
+        result.then(
+          (value) => finish(() => resolve(value)),
+          (err) => finish(() => reject(err)),
+        )
+      } else {
+        tx.oncomplete = () => finish(() => resolve(undefined as T))
+      }
+    })
+  } finally {
+    db.close()
+  }
+}
+
 export async function saveArchiveToCache(archive: NormalizedArchive): Promise<void> {
   if (archive.isDemo || typeof indexedDB === 'undefined') return
 
   try {
-    const db = await openDatabase()
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
-      const store = tx.objectStore(STORE_NAME)
+    await withArchiveStore('readwrite', (store) => {
       store.put(archive, ACTIVE_KEY)
-      tx.oncomplete = () => {
-        db.close()
-        resolve()
-      }
-      tx.onerror = () => {
-        db.close()
-        reject(tx.error)
-      }
-      tx.onabort = () => {
-        db.close()
-        reject(tx.error ?? new Error('IndexedDB write aborted.'))
-      }
     })
   } catch {
     // Non-fatal in private browsing / quota restricted modes
@@ -58,28 +78,15 @@ export async function loadArchiveFromCache(): Promise<NormalizedArchive | null> 
   if (typeof indexedDB === 'undefined') return null
 
   try {
-    const db = await openDatabase()
-    return await new Promise<NormalizedArchive | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly')
-      const store = tx.objectStore(STORE_NAME)
-      const req = store.get(ACTIVE_KEY)
-      req.onsuccess = () => {
-        db.close()
-        const result = req.result as NormalizedArchive | undefined
-        if (result && Array.isArray(result.plays) && result.plays.length > 0) {
-          resolve(result)
-        } else {
-          resolve(null)
+    return await withArchiveStore<NormalizedArchive | null>('readonly', (store) => {
+      return new Promise((resolve, reject) => {
+        const req = store.get(ACTIVE_KEY)
+        req.onsuccess = () => {
+          const result = req.result as NormalizedArchive | undefined
+          resolve(result && Array.isArray(result.plays) && result.plays.length > 0 ? result : null)
         }
-      }
-      req.onerror = () => {
-        db.close()
-        reject(req.error)
-      }
-      tx.onabort = () => {
-        db.close()
-        reject(tx.error ?? new Error('IndexedDB read aborted.'))
-      }
+        req.onerror = () => reject(req.error)
+      })
     })
   } catch {
     return null
@@ -90,23 +97,8 @@ export async function clearArchiveCache(): Promise<void> {
   if (typeof indexedDB === 'undefined') return
 
   try {
-    const db = await openDatabase()
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
-      const store = tx.objectStore(STORE_NAME)
+    await withArchiveStore('readwrite', (store) => {
       store.delete(ACTIVE_KEY)
-      tx.oncomplete = () => {
-        db.close()
-        resolve()
-      }
-      tx.onerror = () => {
-        db.close()
-        reject(tx.error)
-      }
-      tx.onabort = () => {
-        db.close()
-        reject(tx.error ?? new Error('IndexedDB delete aborted.'))
-      }
     })
   } catch {
     // Non-fatal

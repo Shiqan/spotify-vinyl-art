@@ -1,5 +1,5 @@
 import { ref, computed } from 'vue'
-import type { PosterTheme } from '~/utils/poster/palette'
+import { getPosterPalette, type PosterTheme } from '~/utils/poster/palette'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 
@@ -14,7 +14,7 @@ function applyThemeToDom(theme: PosterTheme): void {
   document.documentElement.dataset.theme = theme
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) {
-    meta.setAttribute('content', theme === 'dark' ? '#171513' : '#F4EFE6')
+    meta.setAttribute('content', getPosterPalette(theme).paper)
   }
 }
 
