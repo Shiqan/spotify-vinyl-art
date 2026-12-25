@@ -1,4 +1,5 @@
 import type { NormalizedArchive, NormalizedPlay } from './types'
+import { deterministicHash } from '../poster/layout'
 
 interface CatalogArtist {
   name: string
@@ -210,15 +211,17 @@ const DEMO_CATALOG: CatalogArtist[] = [
   },
 ]
 
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0
-  return function () {
-    a |= 0
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+function pickWeighted<T extends { score: number }>(
+  candidates: readonly T[],
+  totalScore: number,
+  rng: () => number,
+): T {
+  let roll = rng() * totalScore
+  for (const candidate of candidates) {
+    roll -= candidate.score
+    if (roll <= 0) return candidate
   }
+  return candidates[0]!
 }
 
 let cachedDemoArchive: NormalizedArchive | null = null
@@ -230,7 +233,7 @@ let cachedDemoArchive: NormalizedArchive | null = null
 export function createDemoArchive(): NormalizedArchive {
   if (cachedDemoArchive) return cachedDemoArchive
 
-  const rng = mulberry32(20261224)
+  const rng = deterministicHash(20261224)
   const years = [2023, 2024, 2025, 2026]
   const plays: NormalizedPlay[] = []
 
@@ -288,15 +291,7 @@ export function createDemoArchive(): NormalizedArchive {
       if (candidates.length === 0) continue
 
       // Pick a "daily mood" primary album for realistic album/artist streaks
-      let pickRoll = rng() * totalScore
-      let moodPick = candidates[0]!
-      for (const c of candidates) {
-        pickRoll -= c.score
-        if (pickRoll <= 0) {
-          moodPick = c
-          break
-        }
-      }
+      const moodPick = pickWeighted(candidates, totalScore, rng)
 
       let minuteCursor = 8 * 60 + Math.floor(rng() * 180)
 
@@ -312,23 +307,15 @@ export function createDemoArchive(): NormalizedArchive {
           albumName = moodPick.album
           trackName = moodPick.tracks[Math.floor(rng() * moodPick.tracks.length)]!
         } else if (modeRoll < 0.88) {
-          let r = rng() * totalScore
-          let chosen = candidates[0]!
-          for (const c of candidates) {
-            r -= c.score
-            if (r <= 0) {
-              chosen = c
-              break
-            }
-          }
+          const chosen = pickWeighted(candidates, totalScore, rng)
           artistName = chosen.artist
           albumName = chosen.album
           trackName = chosen.tracks[Math.floor(rng() * chosen.tracks.length)]!
         } else {
           const discoveryIdx = Math.floor(rng() * 48) + 1
           artistName = `Archive Discovery ${discoveryIdx}`
-          albumName = ` Pressing Vol. ${(discoveryIdx % 12) + 1}`.trim()
-          trackName = ` Etude No. ${(t % 9) + 1}`.trim()
+          albumName = `Pressing Vol. ${(discoveryIdx % 12) + 1}`
+          trackName = `Etude No. ${(t % 9) + 1}`
         }
 
         const durationMs = Math.round((165 + rng() * 195) * 1000)
