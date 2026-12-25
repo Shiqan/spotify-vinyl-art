@@ -6,6 +6,7 @@ import {
   fracToRad,
   radToFrac,
   type LegendMode,
+  type PosterFormat,
 } from './layout'
 import { getPosterPalette, getTopFiveInks } from './palette'
 
@@ -161,8 +162,14 @@ export function hitTestPosterPoint(
   data: AggregatedPosterData,
   legend: boolean | LegendMode,
   viewBoxWidth = 1200,
+  format: PosterFormat = 'poster-3-4',
 ): PosterHoverInspection | null {
-  const { cx, cy, discRadius: R } = computePosterGeometry(viewBoxWidth, 'poster', legend)
+  const { cx, cy, discRadius: R } = computePosterGeometry(
+    viewBoxWidth,
+    'poster',
+    legend,
+    format,
+  )
   const palette = getPosterPalette(data.theme)
   const topFiveInks = getTopFiveInks(data.theme)
   const dx = viewX - cx

@@ -2,6 +2,78 @@ import type { AggregatedPosterData, FingerprintMetrics, RankedEntity } from './a
 
 export type LegendMode = 'minimal' | 'colophon' | 'annotated'
 
+export type PosterFormat = 'poster-3-4' | 'vinyl-1-1' | 'wallpaper-9-16'
+
+export interface PosterFormatSpec {
+  id: PosterFormat
+  label: string
+  shortLabel: string
+  viewBoxWidth: number
+  viewBoxHeight: number
+  exportWidth: number
+  exportHeight: number
+  aspectRatio: number
+  svgPhysicalWidth: string
+  svgPhysicalHeight: string
+  exportSpecLabel: string
+  pngButtonLabel: string
+  filenameSuffix: string
+}
+
+export const POSTER_FORMATS: Record<PosterFormat, PosterFormatSpec> = {
+  'poster-3-4': {
+    id: 'poster-3-4',
+    label: '12×16″ Poster',
+    shortLabel: '12×16″',
+    viewBoxWidth: 1200,
+    viewBoxHeight: 1600,
+    exportWidth: 3600,
+    exportHeight: 4800,
+    aspectRatio: 3 / 4,
+    svgPhysicalWidth: '12in',
+    svgPhysicalHeight: '16in',
+    exportSpecLabel: '3600 × 4800 px · 12 × 16″ archival print',
+    pngButtonLabel: 'Download 300-DPI PNG',
+    filenameSuffix: '',
+  },
+  'vinyl-1-1': {
+    id: 'vinyl-1-1',
+    label: '12×12″ Sleeve',
+    shortLabel: '12×12″',
+    viewBoxWidth: 1200,
+    viewBoxHeight: 1200,
+    exportWidth: 3600,
+    exportHeight: 3600,
+    aspectRatio: 1,
+    svgPhysicalWidth: '12in',
+    svgPhysicalHeight: '12in',
+    exportSpecLabel: '3600 × 3600 px · 12 × 12″ vinyl sleeve',
+    pngButtonLabel: 'Download 300-DPI PNG',
+    filenameSuffix: '-sleeve',
+  },
+  'wallpaper-9-16': {
+    id: 'wallpaper-9-16',
+    label: '9:16 Wallpaper',
+    shortLabel: '9:16',
+    viewBoxWidth: 1080,
+    viewBoxHeight: 1920,
+    exportWidth: 2160,
+    exportHeight: 3840,
+    aspectRatio: 9 / 16,
+    svgPhysicalWidth: '1080px',
+    svgPhysicalHeight: '1920px',
+    exportSpecLabel: '2160 × 3840 px · 9:16 4K wallpaper',
+    pngButtonLabel: 'Download 4K PNG',
+    filenameSuffix: '-wallpaper',
+  },
+} as const
+
+export const POSTER_FORMAT_LIST: readonly PosterFormatSpec[] = [
+  POSTER_FORMATS['poster-3-4'],
+  POSTER_FORMATS['vinyl-1-1'],
+  POSTER_FORMATS['wallpaper-9-16'],
+]
+
 export const POSTER_VIEWBOX = {
   width: 1200,
   height: 1600,
@@ -79,6 +151,68 @@ export interface PosterDiscGeometry {
   cx: number
   cy: number
   discRadius: number
+}
+
+export interface PosterComputedLayout extends PosterDiscGeometry {
+  format: PosterFormat
+  legendMode: LegendMode
+  unit: number
+  frame: {
+    inset: number
+    x: number
+    y: number
+    width: number
+    height: number
+    strokeWidth: number
+    strokeOpacity: number
+  }
+  header: {
+    x: number
+    y: number
+    fontPx: number
+    trackingEm: number
+  }
+  footer: {
+    x: number
+    y: number
+    fontPx: number
+    trackingEm: number
+  }
+  colophon: {
+    visible: boolean
+    topY: number
+    ruleY: number
+    ruleX1: number
+    ruleX2: number
+    fontPx: number
+    dotRadius: number
+    itemGap: number
+    swatchGap: number
+    rowGap: number
+  }
+  annotated: {
+    visible: boolean
+    dividerY: number
+    dividerXStart: number
+    dividerXEnd: number
+    dividerHatchStep: number
+    dividerHatchHalfH: number
+    dividerHatchDx: number
+    gaugeLeftX: number
+    gaugeBarX: number
+    gaugeStepX: number
+    gaugeStartY: number
+    gaugeRowH: number
+    gaugeLabelFontPx: number
+    gaugePctFontPx: number
+    sparkLeft: number
+    sparkRight: number
+    sparkTop: number
+    sparkBottom: number
+    sparkLabelFontPx: number
+    calloutTitleFontPx: number
+    calloutLineFontPx: number
+  }
 }
 
 export interface ComputedTickLine {
@@ -176,29 +310,219 @@ export function computeSeamMicroLabels(cx: number, cy: number, R: number): SeamM
   ]
 }
 
+export function computePosterLayout(
+  width: number,
+  mode: 'poster' | 'disc-only',
+  legend: boolean | LegendMode = false,
+  format: PosterFormat = 'poster-3-4',
+): PosterComputedLayout {
+  const legendMode: LegendMode =
+    typeof legend === 'boolean' ? (legend ? 'colophon' : 'minimal') : legend
+  const spec = POSTER_FORMATS[format]
+  const height = mode === 'poster' ? Math.round(width / spec.aspectRatio) : width
+  const unit = width / 1200
+  const cx = width / 2
+
+  let cy = height / 2
+  let discRadius = width * 0.432
+  let frameInsetBase: number = POSTER_LAYOUT.frameInset
+  let headerYFrac: number = POSTER_LAYOUT.headerYFrac
+  let headerFontBase: number = POSTER_LAYOUT.headerFontPx
+  let footerYFrac: number = POSTER_LAYOUT.footerYMinimalFrac
+  let colophonTopYFrac: number = POSTER_LAYOUT.legendTopYFrac
+  let dividerYFrac = 0.798
+  let gaugeStartYFrac = 0.824
+  let gaugeRowHBase = 23
+  let sparkTopFrac = 0.822
+  let sparkBottomFrac = 0.888
+
+  if (mode === 'poster') {
+    if (format === 'vinyl-1-1') {
+      frameInsetBase = 34
+      headerYFrac = 0.102
+      headerFontBase = 44
+      cy =
+        legendMode === 'annotated'
+          ? height * 0.435
+          : legendMode === 'colophon'
+            ? height * 0.494
+            : height * 0.515
+      discRadius =
+        width *
+        (legendMode === 'annotated'
+          ? 0.258
+          : legendMode === 'colophon'
+            ? 0.312
+            : 0.334)
+      footerYFrac =
+        legendMode === 'annotated'
+          ? 0.752
+          : legendMode === 'colophon'
+            ? 0.882
+            : 0.936
+      colophonTopYFrac = 0.912
+      dividerYFrac = 0.778
+      gaugeStartYFrac = 0.808
+      gaugeRowHBase = 20
+      sparkTopFrac = 0.804
+      sparkBottomFrac = 0.868
+    } else if (format === 'wallpaper-9-16') {
+      frameInsetBase = 34
+      headerYFrac = 0.148
+      headerFontBase = 48
+      cy =
+        legendMode === 'annotated'
+          ? height * 0.468
+          : legendMode === 'colophon'
+            ? height * 0.502
+            : height * 0.52
+      discRadius =
+        width *
+        (legendMode === 'annotated'
+          ? 0.365
+          : legendMode === 'colophon'
+            ? 0.398
+            : 0.408)
+      footerYFrac =
+        legendMode === 'annotated'
+          ? 0.758
+          : legendMode === 'colophon'
+            ? 0.865
+            : 0.905
+      colophonTopYFrac = legendMode === 'annotated' ? 0.905 : 0.892
+      dividerYFrac = 0.782
+      gaugeStartYFrac = 0.808
+      gaugeRowHBase = 24
+      sparkTopFrac = 0.806
+      sparkBottomFrac = 0.866
+    } else {
+      cy =
+        legendMode === 'annotated'
+          ? height * 0.454
+          : legendMode === 'colophon'
+            ? height * 0.502
+            : height * 0.526
+      discRadius =
+        width *
+        (legendMode === 'annotated'
+          ? 0.336
+          : legendMode === 'colophon'
+            ? 0.376
+            : 0.392)
+      footerYFrac =
+        legendMode === 'annotated'
+          ? 0.774
+          : legendMode === 'colophon'
+            ? POSTER_LAYOUT.footerYWithLegendFrac
+            : POSTER_LAYOUT.footerYMinimalFrac
+      colophonTopYFrac = legendMode === 'annotated' ? 0.922 : POSTER_LAYOUT.legendTopYFrac
+    }
+  }
+
+  const inset = Math.round(frameInsetBase * unit)
+  const colophonTopY = height * colophonTopYFrac
+  const ruleHalfW = POSTER_LAYOUT.legendRuleHalfWidthPx * unit
+  const ruleY = colophonTopY - POSTER_LAYOUT.legendRuleOffsetPx * unit
+
+  return {
+    format,
+    legendMode,
+    width,
+    height,
+    unit,
+    cx,
+    cy,
+    discRadius,
+    frame: {
+      inset,
+      x: inset + 0.5,
+      y: inset + 0.5,
+      width: width - inset * 2 - 1,
+      height: height - inset * 2 - 1,
+      strokeWidth: Math.max(1, POSTER_LAYOUT.frameStrokeWidth * unit),
+      strokeOpacity: POSTER_LAYOUT.frameStrokeOpacity,
+    },
+    header: {
+      x: cx,
+      y: height * headerYFrac,
+      fontPx: Math.round(headerFontBase * unit),
+      trackingEm: POSTER_LAYOUT.headerTrackingEm,
+    },
+    footer: {
+      x: cx,
+      y: height * footerYFrac,
+      fontPx: Math.round(POSTER_LAYOUT.footerFontPx * unit),
+      trackingEm: POSTER_LAYOUT.footerTrackingEm,
+    },
+    colophon: {
+      visible: legendMode !== 'minimal',
+      topY: colophonTopY,
+      ruleY,
+      ruleX1: cx - ruleHalfW,
+      ruleX2: cx + ruleHalfW,
+      fontPx: Math.round(POSTER_LAYOUT.legendFontPx * unit),
+      dotRadius: POSTER_LAYOUT.legendDotRadiusPx * unit,
+      itemGap: POSTER_LAYOUT.legendItemGapPx * unit,
+      swatchGap: POSTER_LAYOUT.legendSwatchGapPx * unit,
+      rowGap: POSTER_LAYOUT.legendRowGapPx * unit,
+    },
+    annotated: {
+      visible: legendMode === 'annotated',
+      dividerY: height * dividerYFrac,
+      dividerXStart: width * 0.085,
+      dividerXEnd: width * 0.915,
+      dividerHatchStep: 9 * unit,
+      dividerHatchHalfH: 4 * unit,
+      dividerHatchDx: 4 * unit,
+      gaugeLeftX: width * 0.085,
+      gaugeBarX: width * 0.255,
+      gaugeStepX: 7.5 * unit,
+      gaugeStartY: height * gaugeStartYFrac,
+      gaugeRowH: gaugeRowHBase * unit,
+      gaugeLabelFontPx: Math.round(12.5 * unit),
+      gaugePctFontPx: Math.round(11.5 * unit),
+      sparkLeft: width * 0.56,
+      sparkRight: width * 0.915,
+      sparkTop: height * sparkTopFrac,
+      sparkBottom: height * sparkBottomFrac,
+      sparkLabelFontPx: Math.round(11 * unit),
+      calloutTitleFontPx: Math.round(11.5 * unit),
+      calloutLineFontPx: Math.round(11 * unit),
+    },
+  }
+}
+
 export function computePosterGeometry(
   width: number,
   mode: 'poster' | 'disc-only',
   legend: boolean | LegendMode = false,
+  format: PosterFormat = 'poster-3-4',
 ): PosterDiscGeometry {
-  const legendMode: LegendMode =
-    typeof legend === 'boolean' ? (legend ? 'colophon' : 'minimal') : legend
-  const height = mode === 'poster' ? Math.round((width * 4) / 3) : width
-  const cx = width / 2
-  const cy =
-    mode === 'poster'
-      ? legendMode === 'annotated'
-        ? height * 0.454
-        : legendMode === 'colophon'
-          ? height * 0.502
-          : height * 0.526
-      : height / 2
-  const discRadius =
-    mode === 'poster'
-      ? width * (legendMode === 'annotated' ? 0.336 : legendMode === 'colophon' ? 0.376 : 0.392)
-      : width * 0.432
+  const layout = computePosterLayout(width, mode, legend, format)
+  return {
+    width: layout.width,
+    height: layout.height,
+    cx: layout.cx,
+    cy: layout.cy,
+    discRadius: layout.discRadius,
+  }
+}
 
-  return { width, height, cx, cy, discRadius }
+export function buildPosterExportFilename(
+  data: Pick<AggregatedPosterData, 'scope' | 'yearsCovered' | 'theme'>,
+  format: PosterFormat,
+  ext: 'png' | 'svg',
+): string {
+  const baseSlug =
+    data.scope === 'rolling12'
+      ? 'the-last-12-months'
+      : data.scope === 'all' && data.yearsCovered.length > 1
+        ? 'the-years-in-sound'
+        : `how-${data.yearsCovered[0] ?? 'rotation'}-sounded`
+  const formatSuffix = POSTER_FORMATS[format].filenameSuffix
+  const themeSuffix = data.theme === 'dark' ? '-dark' : ''
+  const qualitySuffix = ext === 'svg' ? '-vector' : format === 'wallpaper-9-16' ? '-4k' : '-300dpi'
+  return `${baseSlug}${formatSuffix}${themeSuffix}${qualitySuffix}.${ext}`
 }
 
 export function computePerimeterElements(
@@ -482,4 +806,33 @@ export function buildAnnotatedGaugeRows(metrics: FingerprintMetrics): AnnotatedG
     totalHatches,
     pctLabel: `${Math.round(item.value * 100)}%`,
   }))
+}
+
+export function deterministicHash(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export function catmullRomValue(
+  p0: number,
+  p1: number,
+  p2: number,
+  p3: number,
+  t: number,
+): number {
+  const t2 = t * t
+  const t3 = t2 * t
+  return (
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+  )
 }
