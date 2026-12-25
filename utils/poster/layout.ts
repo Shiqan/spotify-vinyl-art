@@ -269,7 +269,9 @@ export interface PositionedColophonRow {
 export function estimateSerifTextWidth(text: string, fontPx: number, trackingEm = 0): number {
   if (text.length === 0) return 0
   let emSum = 0
+  let charCount = 0
   for (const ch of text) {
+    charCount++
     if (ch === ' ') emSum += 0.28
     else if (ch === '·' || ch === '.' || ch === ',' || ch === ':' || ch === 'i' || ch === 'l' || ch === 'I' || ch === '1') {
       emSum += 0.3
@@ -281,7 +283,7 @@ export function estimateSerifTextWidth(text: string, fontPx: number, trackingEm 
       emSum += 0.52
     }
   }
-  const trackingWidth = trackingEm * fontPx * Math.max(0, text.length - 1)
+  const trackingWidth = trackingEm * fontPx * Math.max(0, charCount - 1)
   return emSum * fontPx + trackingWidth
 }
 

@@ -113,7 +113,9 @@ function formatMinutesReadable(mins: number): string {
 }
 
 function formatBucketPeriodLabel(data: AggregatedPosterData, col: number): string {
-  const multiYear = data.yearsCovered.length > 1
+  const multiYear =
+    data.yearsCovered.length > 1 ||
+    new Date(data.rangeStartMs).getFullYear() !== new Date(data.rangeEndMs).getFullYear()
   const firstYear = data.yearsCovered[0]!
 
   if (data.resolution === 'monthly') {

@@ -298,9 +298,9 @@ export function aggregatePosterData(
 
   const totalMinutes = Math.round(totalMs / 60_000)
 
-  // Rank Top 5 strictly by total listening time (msPlayed)
+  // Rank Top 5 strictly by total listening time (msPlayed), with deterministic tie-breakers
   const sortedEntities = Array.from(entityTotals.entries())
-    .sort((a, b) => b[1].ms - a[1].ms)
+    .sort((a, b) => b[1].ms - a[1].ms || b[1].count - a[1].count || a[0].localeCompare(b[0]))
     .slice(0, 5)
 
   const topKeyToIndex = new Map<string, number>()
@@ -484,11 +484,11 @@ export function aggregatePosterData(
     }
   })
 
-  // Mark top 3 peak listening days with concentric halo indicators
-  const topPeakIndices = dotMatrix
-    .map((cell, idx) => ({ idx, minutes: cell.minutes }))
-    .filter((item) => item.minutes > 0)
-    .sort((a, b) => b.minutes - a.minutes)
+  // Mark top 3 peak listening days with concentric halo indicators (ranked by exact msPlayed)
+  const topPeakIndices = cellAccums
+    .map((cell, idx) => ({ idx, ms: cell.ms }))
+    .filter((item) => item.ms > 0)
+    .sort((a, b) => b.ms - a.ms || a.idx - b.idx)
     .slice(0, 3)
   for (const peak of topPeakIndices) {
     dotMatrix[peak.idx]!.isPeakDay = true
@@ -785,20 +785,26 @@ export function aggregatePosterData(
   const volumeSparkline = buckets.map((b) =>
     peakBucketMinutes > 0 ? b.totalMinutes / peakBucketMinutes : 0,
   )
-  let peakBucketLabel = ''
-  if (buckets.length > 0) {
+  let peakBucketLabel = '—'
+  if (buckets.length > 0 && peakBucketMinutes > 0) {
     if (resolution === 'monthly') {
       const yr = firstYear + Math.floor(peakBucketIdx / 12)
       const mo = peakBucketIdx % 12
       peakBucketLabel = `${MONTH_NAMES[mo]} ${yr}`
     } else {
       const daysPerCol = resolution === 'biweekly' ? 14 : 7
-      const peakDate = new Date(
+      const rawPeakDate = new Date(
         alignedStartMonday.getFullYear(),
         alignedStartMonday.getMonth(),
         alignedStartMonday.getDate() + peakBucketIdx * daysPerCol,
       )
-      peakBucketLabel = `${MONTH_NAMES[peakDate.getMonth()]} ${peakDate.getDate()}`
+      const peakDate =
+        rawPeakDate.getTime() < rangeStart.getTime() ? rangeStart : rawPeakDate
+      const multiYear =
+        yearsCovered.length > 1 || rangeStart.getFullYear() !== rangeEnd.getFullYear()
+      peakBucketLabel = multiYear
+        ? `${MONTH_NAMES[peakDate.getMonth()]} ${peakDate.getDate()}, ${peakDate.getFullYear()}`
+        : `${MONTH_NAMES[peakDate.getMonth()]} ${peakDate.getDate()}`
     }
   }
 

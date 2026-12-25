@@ -787,7 +787,7 @@ function drawPerimeterCalendar(
   const seamLabels = computeSeamMicroLabels(cx, cy, R)
   const seamFontPx = Math.max(8, Math.round(9.5 * unit))
   ctx.font = `400 ${seamFontPx}px "Source Serif 4", Georgia, serif`
-  ctx.fillStyle = hexToRgba(palette.inkMuted, 0.75)
+  ctx.fillStyle = hexToRgba(palette.inkMuted, 0.78)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   for (const sl of seamLabels) {
@@ -1032,6 +1032,7 @@ function renderPosterPngInWorker(
 
     const cleanup = () => {
       worker.onmessage = null
+      worker.onmessageerror = null
       worker.onerror = null
       worker.terminate()
     }
@@ -1044,6 +1045,11 @@ function renderPosterPngInWorker(
       } else {
         reject(new Error(res?.message || 'Offscreen PNG render failed.'))
       }
+    }
+
+    worker.onmessageerror = () => {
+      cleanup()
+      reject(new Error('Could not transfer poster data to PNG export worker.'))
     }
 
     worker.onerror = (event) => {

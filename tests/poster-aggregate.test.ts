@@ -5,6 +5,8 @@ import {
   applyPosterPresentation,
   pickDefaultYear,
 } from '../utils/poster/aggregate'
+import { hitTestPosterPoint } from '../utils/poster/hitTest'
+import { computePosterGeometry, fracToRad } from '../utils/poster/layout'
 
 function makePlay(overrides: Partial<NormalizedPlay> = {}): NormalizedPlay {
   return {
@@ -333,5 +335,46 @@ describe('aggregatePosterData edge cases', () => {
       expect(reset.headerTitle).toBe('HOW 2026 SOUNDED')
       expect(reset.theme).toBe('dark')
     })
+  })
+
+  it('clamps week-0 peakBucketLabel to rangeStart (JAN 1, never DEC 29) and includes year on multi-year scopes', () => {
+    const jan1Archive = makeArchive(
+      [makePlay({ ts: new Date(2026, 0, 2, 14, 0, 0).getTime(), msPlayed: 600_000 })],
+      [2026],
+    )
+    const single = aggregatePosterData(jan1Archive, 2026, 'artists')
+    expect(single.fingerprintMetrics.peakBucketLabel).toBe('JAN 1')
+
+    const multiArchive = makeArchive(
+      [
+        makePlay({ ts: new Date(2025, 0, 2, 14, 0, 0).getTime(), msPlayed: 900_000 }),
+        makePlay({ ts: new Date(2026, 6, 10, 14, 0, 0).getTime(), msPlayed: 180_000 }),
+      ],
+      [2025, 2026],
+    )
+    const multi = aggregatePosterData(multiArchive, 'all', 'artists')
+    expect(multi.fingerprintMetrics.peakBucketLabel).toBe('JAN 1, 2025')
+
+    const empty = aggregatePosterData(makeArchive([], []), 2026, 'artists')
+    expect(empty.fingerprintMetrics.peakBucketLabel).toBe('—')
+  })
+
+  it('includes calendar year in rolling12 bucket labels even when all plays fell in one calendar year', () => {
+    const archive = makeArchive(
+      [makePlay({ ts: new Date(2026, 10, 15, 14, 0, 0).getTime(), msPlayed: 240_000 })],
+      [2026],
+    )
+    const agg = aggregatePosterData(archive, 'rolling12', 'artists')
+    const { cx, cy, discRadius: R } = computePosterGeometry(1200, 'poster', false)
+    const theta0 = fracToRad(0.5 / agg.numColumns)
+    const hit = hitTestPosterPoint(
+      cx + Math.cos(theta0) * R * 1.03,
+      cy + Math.sin(theta0) * R * 1.03,
+      agg,
+      false,
+      1200,
+    )
+    expect(hit?.zone).toBe('perimeter')
+    expect(hit?.title).toContain('2025')
   })
 })
