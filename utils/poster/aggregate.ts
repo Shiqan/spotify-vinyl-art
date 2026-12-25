@@ -144,6 +144,19 @@ function percentile95(values: number[]): number {
   return Math.max(1, positive[idx]!)
 }
 
+function findDominantTopIndex(topMs: readonly number[]): number {
+  let bestIdx = -1
+  let bestVal = 0
+  for (let t = 0; t < 5; t++) {
+    const val = topMs[t] ?? 0
+    if (val > bestVal) {
+      bestVal = val
+      bestIdx = t
+    }
+  }
+  return bestIdx
+}
+
 function entityKeyAndLabels(
   play: NormalizedPlay,
   effectiveGrouping: 'artists' | 'albums' | 'tracks',
@@ -455,15 +468,7 @@ export function aggregatePosterData(
     const intensity = c.ms > 0 ? Math.min(1, Math.sqrt(c.ms / 60_000 / cellP95)) : 0
 
     // Dominant overall Top-5 Artist/Album if played that day; otherwise warm muted ink (#6E665E)
-    let bestTopIdx = -1
-    let bestTopVal = 0
-    for (let t = 0; t < 5; t++) {
-      const val = c.topMs[t] ?? 0
-      if (val > bestTopVal) {
-        bestTopVal = val
-        bestTopIdx = t
-      }
-    }
+    const bestTopIdx = findDominantTopIndex(c.topMs)
 
     const colorHex =
       bestTopIdx >= 0 ? topFiveInks[bestTopIdx]!.hex : palette.inkMuted
@@ -500,15 +505,7 @@ export function aggregatePosterData(
   const discoveryP95 = percentile95(discoveryRawScores)
 
   const buckets: AngularBucket[] = bucketAccums.map((b, idx) => {
-    let domIdx = -1
-    let domMs = 0
-    for (let t = 0; t < 5; t++) {
-      const val = b.topMs[t] ?? 0
-      if (val > domMs) {
-        domMs = val
-        domIdx = t
-      }
-    }
+    const domIdx = findDominantTopIndex(b.topMs)
 
     const topEntityMinutes = b.topMs.map((ms) => Math.round(ms / 60_000))
     const topEntityIntensities = b.topMs.map((ms, t) => {
@@ -556,15 +553,7 @@ export function aggregatePosterData(
   // Normalize barcode pulses
   const pulseP95 = percentile95(pulseAccums.map((p) => p.ms / 60_000))
   const barcodePulses: FineBarcodePulse[] = pulseAccums.map((p, idx) => {
-    let domIdx = -1
-    let domVal = 0
-    for (let t = 0; t < 5; t++) {
-      const val = p.topMs[t] ?? 0
-      if (val > domVal) {
-        domVal = val
-        domIdx = t
-      }
-    }
+    const domIdx = findDominantTopIndex(p.topMs)
     return {
       angleFrac: (idx + 0.5) / numPulses,
       intensity: p.ms > 0 ? Math.min(1, Math.pow(p.ms / 60_000 / pulseP95, 0.7)) : 0,
@@ -599,6 +588,8 @@ export function aggregatePosterData(
       const clampedStart = Math.max(rangeStart!.getTime(), mStart)
       const clampedEnd = Math.min(rangeEnd!.getTime(), mNext)
       const midFrac = ((clampedStart + clampedEnd) / 2 - rangeStart!.getTime()) / rangeSpanMs
+      const showLabel = clampedEnd - clampedStart > 10 * 86_400_000
+      const labelAngleFrac = Math.max(0.01, Math.min(0.99, midFrac))
 
       if (mStart > rangeStart!.getTime()) {
         const startFrac = (mStart - rangeStart!.getTime()) / rangeSpanMs
@@ -609,20 +600,35 @@ export function aggregatePosterData(
             label: String(cursor.getFullYear()),
             labelAngleFrac: startFrac,
           })
+          if (showLabel) {
+            perimeterMarkers.push({
+              angleFrac: 0,
+              kind: 'month',
+              label: MONTH_NAMES[0],
+              labelAngleFrac,
+            })
+          }
         } else {
-          perimeterMarkers.push({
-            angleFrac: startFrac,
-            kind: 'month',
-          })
+          perimeterMarkers.push(
+            showLabel
+              ? {
+                  angleFrac: startFrac,
+                  kind: 'month',
+                  label: MONTH_NAMES[cursor.getMonth()],
+                  labelAngleFrac,
+                }
+              : {
+                  angleFrac: startFrac,
+                  kind: 'month',
+                },
+          )
         }
-      }
-
-      if (clampedEnd - clampedStart > 10 * 86_400_000) {
+      } else if (showLabel) {
         perimeterMarkers.push({
-          angleFrac: Math.max(0, (mStart - rangeStart!.getTime()) / rangeSpanMs),
+          angleFrac: 0,
           kind: 'month',
           label: MONTH_NAMES[cursor.getMonth()],
-          labelAngleFrac: Math.max(0.01, Math.min(0.99, midFrac)),
+          labelAngleFrac,
         })
       }
 
