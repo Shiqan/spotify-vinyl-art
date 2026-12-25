@@ -15,15 +15,21 @@ import type { MusicHistoryAdapter, NormalizedArchive } from '../utils/adapters/t
 import { createDemoArchive } from '../utils/adapters/demo'
 import { aggregatePosterData, localCalendarDayDiff } from '../utils/poster/aggregate'
 import {
+  POSTER_FORMATS,
+  POSTER_FORMAT_LIST,
   buildAnnotatedGaugeRows,
+  buildPosterExportFilename,
   computeAnnotatedCallouts,
   computePerimeterElements,
   computePosterGeometry,
+  computePosterLayout,
   computeSeamMicroLabels,
   formatColophonRows,
   fracToRad,
   radToFrac,
+  type LegendMode,
 } from '../utils/poster/layout'
+import { buildPosterSvgString } from '../utils/poster/exportPosterSvg'
 import { hitTestPosterPoint } from '../utils/poster/hitTest'
 import {
   DARK_POSTER_COLORS,
@@ -558,5 +564,78 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
     const { cx, cy, discRadius: R } = computePosterGeometry(1200, 'poster', false)
     const groove5Hit = hitTestPosterPoint(cx + R * 0.43, cy, darkAgg, false, 1200)
     expect(groove5Hit?.accentColor).toBe(DARK_TOP_FIVE_INKS[4]!.hex)
+  })
+
+  it('computes non-overlapping consolidated layout geometry and hit-testing across all format presets and legend modes', () => {
+    const demo = createDemoArchive()
+    const agg = aggregatePosterData(demo, 2026, 'artists', 'light')
+    const modes: LegendMode[] = ['minimal', 'colophon', 'annotated']
+
+    for (const fmt of POSTER_FORMAT_LIST) {
+      for (const mode of modes) {
+        const layout = computePosterLayout(fmt.viewBoxWidth, 'poster', mode, fmt.id)
+        expect(layout.width).toBe(fmt.viewBoxWidth)
+        expect(layout.height).toBe(fmt.viewBoxHeight)
+        // Disc and year labels fit inside the horizontal frame
+        expect(layout.cx - layout.discRadius * 1.09).toBeGreaterThan(layout.frame.x)
+        expect(layout.cx + layout.discRadius * 1.09).toBeLessThan(
+          layout.frame.x + layout.frame.width,
+        )
+        // Header sits above the disc and footer sits below the disc
+        expect(layout.header.y).toBeLessThan(layout.cy - layout.discRadius)
+        expect(layout.footer.y).toBeGreaterThan(layout.cy + layout.discRadius)
+
+        // Format-aware hit-testing locates the center spindle cleanly
+        const spindleHit = hitTestPosterPoint(
+          layout.cx,
+          layout.cy,
+          agg,
+          mode,
+          layout.width,
+          fmt.id,
+        )
+        expect(spindleHit?.zone).toBe('spindle')
+      }
+    }
+
+    expect(buildPosterExportFilename(agg, 'poster-3-4', 'png')).toBe('how-2026-sounded-300dpi.png')
+    expect(buildPosterExportFilename(agg, 'vinyl-1-1', 'png')).toBe(
+      'how-2026-sounded-sleeve-300dpi.png',
+    )
+    expect(buildPosterExportFilename(agg, 'wallpaper-9-16', 'png')).toBe(
+      'how-2026-sounded-wallpaper-4k.png',
+    )
+    expect(buildPosterExportFilename(agg, 'vinyl-1-1', 'svg')).toBe(
+      'how-2026-sounded-sleeve-vector.svg',
+    )
+  })
+
+  it('generates valid standalone vector SVG posters across formats, legend modes, themes, and XML-escaped labels', () => {
+    const demo = createDemoArchive()
+    const agg = aggregatePosterData(demo, 2026, 'artists', 'dark')
+    // Inject special XML characters to verify safe escaping
+    if (agg.topEntities[0]) {
+      agg.topEntities[0] = { ...agg.topEntities[0], label: 'Simon & Garfunkel <Live>' }
+    }
+
+    for (const fmt of POSTER_FORMAT_LIST) {
+      const svg = buildPosterSvgString(agg, {
+        format: fmt.id,
+        legendMode: 'annotated',
+        theme: 'dark',
+      })
+      expect(svg.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
+      expect(svg).toContain(`viewBox="0 0 ${fmt.viewBoxWidth} ${fmt.viewBoxHeight}"`)
+      expect(svg).toContain(`width="${POSTER_FORMATS[fmt.id].svgPhysicalWidth}"`)
+      expect(svg).toContain(`height="${POSTER_FORMATS[fmt.id].svgPhysicalHeight}"`)
+      expect(svg).toContain(`fill="${DARK_POSTER_COLORS.paper}"`)
+      expect(svg).toContain('id="top-five-grooves"')
+      expect(svg).toContain('id="contribution-dot-matrix"')
+      expect(svg).toContain('id="annotated-extras"')
+      expect(svg).toContain('id="colophon-legend"')
+      expect(svg).toContain('Simon &amp; Garfunkel &lt;Live&gt;')
+      expect(svg).not.toContain('<foreignObject')
+      expect(svg.trim().endsWith('</svg>')).toBe(true)
+    }
   })
 })
