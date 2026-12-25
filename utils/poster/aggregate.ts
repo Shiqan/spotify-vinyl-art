@@ -835,3 +835,63 @@ export function aggregatePosterData(
     },
   }
 }
+
+/**
+ * Lightweight presentation pass that remaps poster palette colors and optional custom header title
+ * without re-iterating or re-aggregating the underlying streaming archive plays.
+ */
+export function applyPosterPresentation(
+  data: AggregatedPosterData,
+  theme: PosterTheme,
+  customTitle?: string,
+): AggregatedPosterData {
+  const trimmedTitle = customTitle?.trim() ?? ''
+  const nextHeaderTitle = trimmedTitle.length > 0 ? trimmedTitle : data.headerTitle
+  const needsThemeRemap = data.theme !== theme
+  const needsTitleUpdate = nextHeaderTitle !== data.headerTitle
+
+  if (!needsThemeRemap && !needsTitleUpdate) {
+    return data
+  }
+
+  if (!needsThemeRemap) {
+    return {
+      ...data,
+      headerTitle: nextHeaderTitle,
+    }
+  }
+
+  const palette = getPosterPalette(theme)
+  const topFiveInks = getTopFiveInks(theme)
+
+  const topEntities: RankedEntity[] = data.topEntities.map((entity, idx) => {
+    const ink = topFiveInks[idx]!
+    return {
+      ...entity,
+      colorHex: ink.hex,
+      inkName: ink.name,
+    }
+  })
+
+  const dotMatrix: DotCell[] = data.dotMatrix.map((cell) => ({
+    ...cell,
+    colorHex:
+      cell.dominantTopRankIndex >= 0
+        ? topFiveInks[cell.dominantTopRankIndex]!.hex
+        : palette.inkMuted,
+  }))
+
+  const topEntityDebuts = data.topEntityDebuts.map((debut) => ({
+    ...debut,
+    colorHex: topFiveInks[debut.rankIdx]!.hex,
+  }))
+
+  return {
+    ...data,
+    theme,
+    headerTitle: nextHeaderTitle,
+    topEntities,
+    dotMatrix,
+    topEntityDebuts,
+  }
+}

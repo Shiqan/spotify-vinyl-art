@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizedArchive, NormalizedPlay } from '../utils/adapters/types'
-import { aggregatePosterData, pickDefaultYear } from '../utils/poster/aggregate'
+import {
+  aggregatePosterData,
+  applyPosterPresentation,
+  pickDefaultYear,
+} from '../utils/poster/aggregate'
 
 function makePlay(overrides: Partial<NormalizedPlay> = {}): NormalizedPlay {
   return {
@@ -293,6 +297,41 @@ describe('aggregatePosterData edge cases', () => {
       ]
       const sparseArchive = makeArchive(sparsePlays, [2023, 2024, 2025])
       expect(pickDefaultYear(sparseArchive)).toBe(2025)
+    })
+  })
+
+  describe('applyPosterPresentation', () => {
+    it('remaps light -> dark colors identically to full aggregation without re-scanning plays', () => {
+      const archive = makeArchive(
+        [
+          makePlay({ ts: new Date(2026, 1, 10, 14, 0, 0).getTime(), artistName: 'Radiohead', msPlayed: 300_000 }),
+          makePlay({ ts: new Date(2026, 2, 12, 16, 0, 0).getTime(), artistName: 'Portishead', msPlayed: 240_000 }),
+          makePlay({ ts: new Date(2026, 3, 18, 22, 0, 0).getTime(), artistName: 'Long Tail', msPlayed: 180_000 }),
+        ],
+        [2026],
+      )
+
+      const lightBase = aggregatePosterData(archive, 2026, 'artists', 'light')
+      const darkDirect = aggregatePosterData(archive, 2026, 'artists', 'dark')
+      const darkRemapped = applyPosterPresentation(lightBase, 'dark')
+
+      expect(darkRemapped).toEqual(darkDirect)
+      // Unchanged theme + empty custom title returns the same reference
+      expect(applyPosterPresentation(lightBase, 'light', '   ')).toBe(lightBase)
+    })
+
+    it('overrides headerTitle with trimmed customTitle and falls back when blank', () => {
+      const archive = makeArchive([makePlay({ artistName: 'Radiohead' })], [2026])
+      const base = aggregatePosterData(archive, 2026, 'artists', 'light')
+
+      const titled = applyPosterPresentation(base, 'light', '  Alice in London  ')
+      expect(titled.headerTitle).toBe('Alice in London')
+      expect(titled.theme).toBe('light')
+      expect(titled.topEntities).toBe(base.topEntities)
+
+      const reset = applyPosterPresentation(base, 'dark', '')
+      expect(reset.headerTitle).toBe('HOW 2026 SOUNDED')
+      expect(reset.theme).toBe('dark')
     })
   })
 })
