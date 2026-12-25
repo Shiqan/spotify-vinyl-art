@@ -70,7 +70,7 @@ export async function saveArchiveToCache(archive: NormalizedArchive): Promise<vo
       store.put(archive, ACTIVE_KEY)
     })
   } catch {
-    // Non-fatal in private browsing / quota restricted modes
+    // Ignore IndexedDB errors when private mode blocks storage or when storage is full.
   }
 }
 
@@ -101,6 +101,6 @@ export async function clearArchiveCache(): Promise<void> {
       store.delete(ACTIVE_KEY)
     })
   } catch {
-    // Non-fatal
+    // Ignore IndexedDB errors when storage access fails.
   }
 }

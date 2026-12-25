@@ -10,85 +10,65 @@ export type GroupingDimension = 'artists' | 'albums'
 export type BucketResolution = 'weekly' | 'biweekly' | 'monthly'
 
 export interface RankedEntity {
-  rank: number // 1..5
+  rank: number
   key: string
   label: string
   sublabel: string | null
   minutes: number
   playCount: number
-  share: number // 0..1 of total scoped minutes
+  share: number
   colorHex: string
   inkName: string
 }
 
 export interface DotCell {
-  /** Angular column index (0 .. numColumns - 1) */
   col: number
-  /** Day of week Monday-first: 0 = Mon .. 6 = Sun */
+  /** Use 0 for Monday through 6 for Sunday. */
   weekday: number
-  /** False when cell falls outside the scoped start/end calendar dates */
   inRange: boolean
-  /** Total minutes played in this cell */
   minutes: number
-  /** Normalized intensity 0..1 relative to 95th-percentile active cell */
   intensity: number
-  /** Rank index 0..4 if a Top-5 entity was played in this cell, or -1 for non-Top-5 / empty */
+  /** Use 0 through 4 for Top-5 items, or -1 for all other items. */
   dominantTopRankIndex: number
-  /** Resolved fill color hex */
   colorHex: string
-  /** True for the top 3 highest-minute listening days in the scoped period */
   isPeakDay?: boolean
 }
 
 export interface AngularBucket {
   index: number
-  startAngleFrac: number // 0..1
-  endAngleFrac: number // 0..1
+  startAngleFrac: number
+  endAngleFrac: number
   totalMinutes: number
-  /** Normalized total volume 0..1 */
   totalIntensity: number
-  /** Minutes per Top-5 entity (length 5) */
   topEntityMinutes: number[]
-  /** Normalized intensity 0..1 per Top-5 entity (length 5) */
   topEntityIntensities: number[]
-  /** Dominant Top-5 index (0..4) in this bucket, or -1 if none */
   dominantTopIndex: number
-  /** Minutes played outside the Top-5 entities */
   otherMinutes: number
-  /** Count of distinct entities explored in this bucket */
   distinctEntities: number
-  /** Normalized discovery / long-tail score 0..1 for the stippled grain band */
   discoveryIntensity: number
 }
 
 export interface FineBarcodePulse {
-  angleFrac: number // 0..1
-  intensity: number // 0..1
-  dominantTopIndex: number // 0..4 or -1
+  angleFrac: number
+  intensity: number
+  dominantTopIndex: number
 }
 
 export interface PerimeterMarker {
-  angleFrac: number // 0..1 clockwise from 12 o'clock
+  angleFrac: number
   kind: 'year' | 'month' | 'minor'
   label?: string
-  /** For month labels positioned mid-span rather than on the tick divider */
   labelAngleFrac?: number
 }
 
 export interface FingerprintMetrics {
-  /** Top-5 share of total listening minutes (0..1) */
   replayLoyalty: number
-  /** Non-Top-5 & artist variety breadth ratio (0..1) */
   discoveryBreadth: number
-  /** Full-listen completion ratio (0..1) */
   trackCompletion: number
-  /** Share of plays during evening/night hours 20:00–04:59 local time (0..1) */
+  /** Measure the share of plays from 20:00 through 04:59 in local time. */
   nocturnalShare: number
-  /** Normalized [0..1] bucket volume series for the macro sparkline */
   volumeSparkline: number[]
-  /** Peak bucket minutes for the sparkline callout */
   peakBucketMinutes: number
-  /** Peak bucket date label for the sparkline callout */
   peakBucketLabel: string
 }
 
@@ -108,29 +88,23 @@ export interface AggregatedPosterData {
   distinctArtistsCount: number
   topEntities: RankedEntity[]
   numColumns: number
-  dotMatrix: DotCell[] // length = numColumns * 7
-  buckets: AngularBucket[] // length = numColumns
+  dotMatrix: DotCell[]
+  buckets: AngularBucket[]
   barcodePulses: FineBarcodePulse[]
   perimeterMarkers: PerimeterMarker[]
-  /** Normalized [0..1] angles marking year boundaries and sustained Top-5 crown shifts */
   eraTransitionFracs: number[]
-  /** First-ever play angle within the scoped period for each Top-5 entity */
   topEntityDebuts: { rankIdx: number; angleFrac: number; colorHex: string }[]
-  /** Local listening fingerprint gauges & macro sparkline for annotated prints */
   fingerprintMetrics: FingerprintMetrics
 }
 
 const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 
 function mondayFirstWeekday(date: Date): number {
-  const d = date.getDay() // 0 = Sun .. 6 = Sat
+  const d = date.getDay()
   return d === 0 ? 6 : d - 1
 }
 
-/**
- * Compute exact integer calendar days between two local `Date` values (`b - a`),
- * immune to 23-hour / 25-hour Daylight Saving Time transitions.
- */
+/** Calculate whole calendar days from one local date to another across DST changes. */
 export function localCalendarDayDiff(from: Date, to: Date): number {
   const utcFrom = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())
   const utcTo = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate())
@@ -187,7 +161,7 @@ export function pickDefaultYear(archive: NormalizedArchive): TimeScope {
   if (years.length === 0) return new Date().getFullYear()
   if (years.length === 1) return years[0]!
 
-  // Prefer the most recent year that has meaningful listening activity (>= 20 plays)
+  // Select the latest year that has at least 20 plays.
   const countsByYear = new Map<number, number>()
   for (let i = 0; i < archive.plays.length; i++) {
     const y = new Date(archive.plays[i]!.ts).getFullYear()
@@ -215,7 +189,6 @@ export function aggregatePosterData(
   const effectiveGrouping: 'artists' | 'albums' | 'tracks' =
     grouping === 'artists' ? 'artists' : archive.hasAlbumMetadata ? 'albums' : 'tracks'
 
-  // Determine timeline span & adaptive bucket resolution
   let rangeStart: Date = new Date(0)
   let rangeEnd: Date = new Date(0)
   if (scope === 'rolling12') {
@@ -238,7 +211,6 @@ export function aggregatePosterData(
     )
   }
 
-  // Filter plays to selected scope using browser local calendar year or rolling 12-month window
   const scopedPlays =
     scope === 'all'
       ? archive.plays
@@ -298,7 +270,6 @@ export function aggregatePosterData(
 
   const totalMinutes = Math.round(totalMs / 60_000)
 
-  // Rank Top 5 strictly by total listening time (msPlayed), with deterministic tie-breakers
   const sortedEntities = Array.from(entityTotals.entries())
     .sort((a, b) => b[1].ms - a[1].ms || b[1].count - a[1].count || a[0].localeCompare(b[0]))
     .slice(0, 5)
@@ -322,7 +293,6 @@ export function aggregatePosterData(
     }
   })
 
-  // Determine timeline span & adaptive bucket resolution
   const firstYear = yearsCovered[0]!
   const lastYear = yearsCovered[yearsCovered.length - 1]!
   const numYears = Math.max(1, lastYear - firstYear + 1)
@@ -357,7 +327,6 @@ export function aggregatePosterData(
     numColumns = totalAlignedWeeks
   }
 
-  // Prepare accumulators for 7-ring dot matrix and angular buckets
   interface CellAccum {
     ms: number
     topMs: number[]
@@ -370,7 +339,7 @@ export function aggregatePosterData(
   const cellAccums: CellAccum[] = Array.from({ length: numColumns * 7 }, () => ({
     ms: 0,
     topMs: [0, 0, 0, 0, 0],
-    inRange: resolution === 'monthly', // refined below for weekly/biweekly
+    inRange: resolution === 'monthly',
   }))
 
   if (resolution !== 'monthly') {
@@ -401,7 +370,6 @@ export function aggregatePosterData(
     entities: new Set<string>(),
   }))
 
-  // Fine radial barcode pulses (~365 pulses around the circle)
   const numPulses = Math.min(366, Math.max(180, numColumns * 4))
   const pulseAccums = Array.from({ length: numPulses }, () => ({
     ms: 0,
@@ -457,7 +425,6 @@ export function aggregatePosterData(
     }
   }
 
-  // Normalize 7-ring dot cells
   const cellMinutesList = cellAccums.map((c) => c.ms / 60_000)
   const cellP95 = percentile95(cellMinutesList)
 
@@ -466,10 +433,7 @@ export function aggregatePosterData(
     const weekday = idx % 7
     const minutes = c.ms > 0 ? Math.max(1, Math.round(c.ms / 60_000)) : 0
     const intensity = c.ms > 0 ? Math.min(1, Math.sqrt(c.ms / 60_000 / cellP95)) : 0
-
-    // Dominant overall Top-5 Artist/Album if played that day; otherwise warm muted ink (#6E665E)
     const bestTopIdx = findDominantTopIndex(c.topMs)
-
     const colorHex =
       bestTopIdx >= 0 ? topFiveInks[bestTopIdx]!.hex : palette.inkMuted
 
@@ -484,7 +448,6 @@ export function aggregatePosterData(
     }
   })
 
-  // Mark top 3 peak listening days with concentric halo indicators (ranked by exact msPlayed)
   const topPeakIndices = cellAccums
     .map((cell, idx) => ({ idx, ms: cell.ms }))
     .filter((item) => item.ms > 0)
@@ -494,7 +457,6 @@ export function aggregatePosterData(
     dotMatrix[peak.idx]!.isPeakDay = true
   }
 
-  // Normalize angular buckets
   const bucketTotalP95 = percentile95(bucketAccums.map((b) => b.totalMs / 60_000))
   const perEntityP95 = [0, 1, 2, 3, 4].map((t) =>
     percentile95(bucketAccums.map((b) => (b.topMs[t] ?? 0) / 60_000)),
@@ -531,8 +493,7 @@ export function aggregatePosterData(
     }
   })
 
-  // Apply gentle 3-tap lathe smoothing to inner vinyl groove intensities so sustained rotations
-  // read as continuous pressed lacquer arcs while preserving zero- gaps during true hiatuses
+  // Smooth groove values across adjacent buckets. Keep zero values unchanged.
   if (buckets.length >= 6) {
     const rawPerBucket = buckets.map((b) => [...b.topEntityIntensities])
     for (let i = 0; i < buckets.length; i++) {
@@ -550,7 +511,6 @@ export function aggregatePosterData(
     }
   }
 
-  // Normalize barcode pulses
   const pulseP95 = percentile95(pulseAccums.map((p) => p.ms / 60_000))
   const barcodePulses: FineBarcodePulse[] = pulseAccums.map((p, idx) => {
     const domIdx = findDominantTopIndex(p.topMs)
@@ -561,10 +521,8 @@ export function aggregatePosterData(
     }
   })
 
-  // Build perimeter calendar markers
   const perimeterMarkers: PerimeterMarker[] = []
 
-  // Minor sub-ticks around perimeter
   const minorTickCount = Math.min(180, Math.max(52, numColumns))
   for (let i = 0; i < minorTickCount; i++) {
     perimeterMarkers.push({
@@ -636,7 +594,6 @@ export function aggregatePosterData(
     }
   } else if (scope !== 'all' || numYears === 1) {
     const theYear = yearsCovered[0]!
-    // 12 o'clock year anchor
     perimeterMarkers.push({
       angleFrac: 0,
       kind: 'year',
@@ -661,7 +618,7 @@ export function aggregatePosterData(
           labelAngleFrac: midFrac,
         })
       } else {
-        // Month 0 (JAN) label at mid-January without duplicating the 12 o'clock year divider line
+        // Place the JAN label at mid-January. Do not add a second tick at 12 o'clock.
         perimeterMarkers.push({
           angleFrac: 0,
           kind: 'month',
@@ -671,7 +628,7 @@ export function aggregatePosterData(
       }
     }
   } else {
-    // Multi-Year perimeter markers (thin out year labels on 17+ year archives so text never crowds)
+    // Show every second year label when the archive spans more than 16 years.
     const yearLabelStep = numYears > 16 ? 2 : 1
     for (let y = firstYear; y <= lastYear; y++) {
       const yStart = new Date(y, 0, 1).getTime()
@@ -684,7 +641,6 @@ export function aggregatePosterData(
         labelAngleFrac: yFrac,
       })
 
-      // Add month or quarter ticks inside each year depending on total span
       const monthStep = numYears <= 2 ? 1 : numYears <= 5 ? 3 : 6
       for (let m = monthStep; m < 12; m += monthStep) {
         const mStart = new Date(y, m, 1).getTime()
@@ -706,7 +662,6 @@ export function aggregatePosterData(
         ? 'THE YEARS IN SOUND'
         : `HOW ${yearsCovered[0]} SOUNDED`
 
-  // Collect era transitions: internal year boundaries + sustained crown leader shifts
   const eraTransitionFracs: number[] = []
   if (scope === 'rolling12') {
     const jan1 = new Date(rangeEnd!.getFullYear(), 0, 1).getTime()
@@ -753,7 +708,6 @@ export function aggregatePosterData(
     })
     .filter((d): d is { rankIdx: number; angleFrac: number; colorHex: string } => d !== null)
 
-  // Compute local listening fingerprint metrics & weekly/bucket volume sparkline
   const top5Share = topEntities.reduce((acc, e) => acc + e.share, 0)
   const replayLoyalty = Math.max(0, Math.min(1, top5Share))
   const nonTop5Share = scopedPlays.length > 0 ? Math.max(0, 1 - replayLoyalty) : 0
@@ -842,10 +796,7 @@ export function aggregatePosterData(
   }
 }
 
-/**
- * Lightweight presentation pass that remaps poster palette colors and optional custom header title
- * without re-iterating or re-aggregating the underlying streaming archive plays.
- */
+/** Update theme colors and title text for the poster. Do not recalculate play totals. */
 export function applyPosterPresentation(
   data: AggregatedPosterData,
   theme: PosterTheme,

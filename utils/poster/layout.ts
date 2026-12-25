@@ -124,10 +124,7 @@ export const POSTER_LAYOUT = {
   yearLabelFontPx: 16,
 } as const
 
-/**
- * Concentric ring radii as fractions of the disc radius `R`.
- * Single source of truth for the canvas renderer, the SVG overlay, and pointer hit-testing.
- */
+/** Define ring radii as fractions of the disc radius R. */
 export const DISC_RINGS = {
   spindle: 0.028,
   labelCore: 0.304,
@@ -141,7 +138,6 @@ export const DISC_RINGS = {
   dotOuter: 0.97,
 } as const
 
-/** Top-5 groove bands, ranked #1 (outermost) to #5 (innermost) */
 export const TOP_GROOVE_BANDS = [
   { rankIdx: 0, inner: 0.668, outer: 0.72, microGrooves: 7 },
   { rankIdx: 1, inner: 0.602, outer: 0.648, microGrooves: 6 },
@@ -235,9 +231,7 @@ export interface ComputedPerimeterLabel {
   text: string
   x: number
   y: number
-  /** Rotation in radians for Canvas `ctx.rotate(...)` */
   rotateRad: number
-  /** Rotation in degrees for SVG `transform="rotate(...)"` */
   rotateDeg: number
   isYear: boolean
 }
@@ -262,10 +256,7 @@ export interface PositionedColophonRow {
   items: PositionedColophonItem[]
 }
 
-/**
- * Heuristic proportional width estimator for serif text when Canvas `measureText`
- * is unavailable (e.g. SSR or headless tests).
- */
+/** Calculate approximate text width when Canvas measureText is not available. */
 export function estimateSerifTextWidth(text: string, fontPx: number, trackingEm = 0): number {
   if (text.length === 0) return 0
   let emSum = 0
@@ -287,9 +278,7 @@ export function estimateSerifTextWidth(text: string, fontPx: number, trackingEm 
   return emSum * fontPx + trackingWidth
 }
 
-/**
- * Compute uniform scale factor (<= 1) so wide tracked headers or footers never clip outside the poster frame.
- */
+/** Calculate a scale factor of 1 or less so wide text stays inside maxWidth. */
 export function computeTrackedTextScale(
   text: string,
   fontPx: number,
@@ -305,10 +294,6 @@ export function computeTrackedTextScale(
   return measured > maxWidth ? maxWidth / measured : 1
 }
 
-/**
- * Compute exact centered, width-clamped colophon rows shared across the interactive SVG stage,
- * 300-DPI PNG renderer, and standalone vector SVG exporter.
- */
 export function computeColophonLayout(
   topEntities: readonly RankedEntity[],
   layout: PosterComputedLayout,
@@ -360,18 +345,12 @@ const DISC_SEAM_RAD = (DISC_SEAM_DEG * Math.PI) / 180
 const HALF_SEAM_RAD = DISC_SEAM_RAD / 2
 const USABLE_SPAN_RAD = Math.PI * 2 - DISC_SEAM_RAD
 
-/**
- * Convert normalized fraction [0..1] to radians with 0 just after 12 o'clock
- * and 1 just before 12 o'clock, leaving a clean radial index seam at 12 o'clock.
- */
+/** Convert a value from 0 to 1 into radians clockwise from the 12 o'clock gap. */
 export function fracToRad(frac: number): number {
   return frac * USABLE_SPAN_RAD - Math.PI / 2 + HALF_SEAM_RAD
 }
 
-/**
- * Inverse of `fracToRad`: convert `Math.atan2(dy, dx)` into normalized [0..1) fraction,
- * clamping points inside the 12 o'clock seam to the nearest boundary.
- */
+/** Convert an angle in radians into a clockwise fraction from 0 to 1. */
 export function radToFrac(rawRad: number): number {
   const twoPi = Math.PI * 2
   const cwFromTop = (((rawRad + Math.PI / 2) % twoPi) + twoPi) % twoPi
@@ -380,9 +359,6 @@ export function radToFrac(rawRad: number): number {
   return (cwFromTop - HALF_SEAM_RAD) / USABLE_SPAN_RAD
 }
 
-/**
- * Build an SVG arc path from `fracToRad(0)` to `fracToRad(1)` leaving the 12 o'clock seam open.
- */
 export function buildOpenDiscArcPath(cx: number, cy: number, radius: number): string {
   const a0 = fracToRad(0)
   const a1 = fracToRad(1)
@@ -400,9 +376,6 @@ export interface SeamMicroLabel {
   y: number
 }
 
-/**
- * Compute whisper-quiet radial scale micro-labels tucked inside the 12 o'clock seam.
- */
 export function computeSeamMicroLabels(cx: number, cy: number, R: number): SeamMicroLabel[] {
   return [
     { key: 'seam-mon', text: 'M', x: cx, y: cy - R * DISC_RINGS.dotOuter },
@@ -699,7 +672,6 @@ export function computePerimeterElements(
     if (m.kind === 'year') {
       const isTopAnchor = m.angleFrac <= 0.0001
       if (isTopAnchor) {
-        // Frame the 12 o'clock seam with flanking start/end ticks
         for (const [suffix, edgeFrac] of [
           ['s', 0],
           ['e', 1],
@@ -809,9 +781,6 @@ export interface AnnotatedCallout {
   textY: number
 }
 
-/**
- * Compute 4 minimal corner callout hints with hairline leaders for Annotated print mode.
- */
 export function computeAnnotatedCallouts(
   cx: number,
   cy: number,
@@ -930,10 +899,6 @@ export interface GrooveRun {
   samples: GrooveSample[]
 }
 
-/**
- * Group contiguous active buckets (`> 0.01`) for a Top-5 rank into tapered Catmull-Rom
- * groove runs with 4-substep interpolation. Only returns runs with `samples.length >= 2`.
- */
 export function computeGrooveRuns(
   buckets: readonly AngularBucket[],
   rankIdx: number,
@@ -960,7 +925,6 @@ export function computeGrooveRuns(
     const runEnd = idx
     idx++
 
-    // Build tapered control points: [0 at start edge, ...bucket mids, 0 at end edge]
     const pts: { angleFrac: number; intensity: number }[] = [
       { angleFrac: buckets[runStart]!.startAngleFrac, intensity: 0 },
     ]
@@ -1013,9 +977,6 @@ export interface DotMatrixMetrics {
   emptyPinRadius: number
 }
 
-/**
- * Compute radial bounds and dot size limits for the 7-ring contribution matrix.
- */
 export function computeDotMatrixMetrics(
   R: number,
   numColumns: number,
@@ -1047,9 +1008,6 @@ export interface HatchSegment {
   y2: number
 }
 
-/**
- * Compute 11 diagonal hatch stroke segments per era transition across the radial wedge.
- */
 export function computeEraTransitionHatchLines(
   eraTransitionFracs: readonly number[],
   cx: number,
@@ -1061,13 +1019,12 @@ export function computeEraTransitionHatchLines(
   const rOuter = R * 0.774
   const radialSpan = rOuter - rInner
   const numHatches = 11
-  const halfAngle = 0.0085 // ~0.49 deg half-width
+  const halfAngle = 0.0085
   const segments: HatchSegment[] = []
 
   for (const frac of eraTransitionFracs) {
     const theta = fracToRad(frac)
     for (let h = 0; h < numHatches; h++) {
-      // Unclipped diagonal hatch strokes computed directly across the radial wedge
       const t = h / (numHatches - 1)
       const rA = rInner + t * radialSpan * 0.84
       const rB = Math.min(rOuter, rA + radialSpan * 0.16)

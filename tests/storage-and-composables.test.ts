@@ -351,7 +351,6 @@ describe('useFileDrop', () => {
     drop.onDragEnter(noDataTransferDrag)
     expect(drop.isDraggingOver.value).toBe(false)
 
-    // Ensure non-file dragleave does not decrement valid file drag depth
     const fileDrag = createMockDragEvent({ types: ['Files'] })
     drop.onDragEnter(fileDrag)
     drop.onDragLeave(textDrag)
@@ -420,7 +419,6 @@ describe('useFileDrop', () => {
     drop.resetDragState()
     expect(drop.isDraggingOver.value).toBe(false)
 
-    // Verify internal dragDepth was reset to 0: a single enter + single leave returns to false
     drop.onDragEnter(dragEvent)
     expect(drop.isDraggingOver.value).toBe(true)
     drop.onDragLeave(dragEvent)

@@ -143,7 +143,6 @@ describe('utils/poster/layout.ts', () => {
 
     expect(Math.hypot(x0 - cx, y0 - cy)).toBeCloseTo(radius, 1)
     expect(Math.hypot(x1 - cx, y1 - cy)).toBeCloseTo(radius, 1)
-    // Start sits just right of 12 o'clock; end sits just left of 12 o'clock
     expect(x0).toBeGreaterThan(cx)
     expect(x1).toBeLessThan(cx)
     expect(y0).toBeLessThan(cy)
@@ -219,7 +218,6 @@ describe('utils/poster/layout.ts', () => {
       expect(s.intensity).toBeLessThanOrEqual(1)
     }
 
-    // Split across a zero-intensity gap (and threshold <= 0.01) with extreme intensities
     const splitBuckets = [
       makeBucket(0, 5, 1.0),
       makeBucket(1, 5, 1.5),
@@ -372,7 +370,6 @@ describe('utils/poster/hitTest.ts', () => {
     expect(agg.topEntities).toHaveLength(1)
 
     const { cx, cy, discRadius: R } = computePosterGeometry(1200, 'poster', false)
-    // Groove #5 band is [0.416, 0.454]
     const hit = hitTestPosterPoint(cx + R * 0.435, cy, agg, false, 1200)
 
     expect(hit).not.toBeNull()
@@ -389,8 +386,6 @@ describe('utils/poster/hitTest.ts', () => {
     )
     const agg = aggregatePosterData(archive, 2026, 'albums', 'light')
     const { cx, cy, discRadius: R } = computePosterGeometry(1200, 'poster', false)
-
-    // Groove #1 band is [0.668, 0.720]
     const hit = hitTestPosterPoint(cx + R * 0.694, cy, agg, false, 1200)
 
     expect(hit?.zone).toBe('groove')
@@ -398,22 +393,18 @@ describe('utils/poster/hitTest.ts', () => {
   })
 
   it('hit-tests unplugged days, outside-Top-5 days, and plural weekday titles in biweekly/monthly modes', () => {
-    // Build a 2026 archive where Top 5 artists dominate Mondays in March,
-    // Artist #6 plays only on Wednesday May 13, 2026, and May 12 (Tuesday) is unplugged.
     const plays: NormalizedPlay[] = [
       makePlay(2026, 2, 2, 300, 'Artist One'),
       makePlay(2026, 2, 9, 280, 'Artist Two'),
       makePlay(2026, 2, 16, 260, 'Artist Three'),
       makePlay(2026, 2, 23, 240, 'Artist Four'),
       makePlay(2026, 2, 30, 220, 'Artist Five'),
-      // Wednesday May 13, 2026 (within a week where Tuesday May 12 has 0 plays)
       makePlay(2026, 4, 13, 55, 'Long Tail Six'),
     ]
     const singleArchive = makeArchive(plays, [2026])
     const weeklyAgg = aggregatePosterData(singleArchive, 2026, 'artists', 'light')
     const { cx, cy, discRadius: R } = computePosterGeometry(1200, 'poster', false)
 
-    // Find the column containing Wednesday May 13, 2026 (weekday = 2) with 55 min and rankIdx = -1
     const may13Col = Math.floor(
       weeklyAgg.dotMatrix.findIndex(
         (c) => c.inRange && c.weekday === 2 && c.minutes === 55 && c.dominantTopRankIndex === -1,
@@ -423,7 +414,6 @@ describe('utils/poster/hitTest.ts', () => {
 
     const ringStep = (DISC_RINGS.dotOuter - DISC_RINGS.dotInner) / 6
 
-    // Unplugged Tuesday (weekday = 1) in the same column
     const unpluggedPt = bucketCenterPoint(
       cx,
       cy,
@@ -442,7 +432,6 @@ describe('utils/poster/hitTest.ts', () => {
     expect(unpluggedHit?.zone).toBe('dots')
     expect(unpluggedHit?.metric).toBe('Unplugged — 0 min recorded')
 
-    // Outside-Top-5 Wednesday (weekday = 2)
     const outsidePt = bucketCenterPoint(
       cx,
       cy,
@@ -455,7 +444,6 @@ describe('utils/poster/hitTest.ts', () => {
     expect(outsideHit?.zone).toBe('dots')
     expect(outsideHit?.metric).toBe('55 min · Outside overall Top 5')
 
-    // Biweekly (4 years -> plural weekday title)
     const biweeklyYears = [2023, 2024, 2025, 2026]
     const biweeklyArchive = makeArchive(
       biweeklyYears.map((y) => makePlay(y, 5, 15, 60, 'Artist One')),
@@ -482,7 +470,6 @@ describe('utils/poster/hitTest.ts', () => {
     expect(biweeklyHit?.zone).toBe('dots')
     expect(biweeklyHit?.title).toMatch(/^Mondays · /)
 
-    // Monthly (8 years -> plural weekday title)
     const monthlyYears = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
     const monthlyArchive = makeArchive(
       monthlyYears.map((y) => makePlay(y, 5, 15, 60, 'Artist One')),
@@ -517,7 +504,6 @@ describe('utils/poster/hitTest.ts', () => {
       makePlay(2026, 2, 16, 260, 'Artist Three'),
       makePlay(2026, 2, 23, 240, 'Artist Four'),
       makePlay(2026, 2, 30, 220, 'Artist Five'),
-      // Week in August with only an outside-Top-5 artist
       makePlay(2026, 7, 12, 75, 'Long Tail Six'),
     ]
     const archive = makeArchive(plays, [2026])

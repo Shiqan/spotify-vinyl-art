@@ -10,7 +10,6 @@ import {
 } from './types'
 import { MAX_UNZIPPED_JSON_BYTES } from './uploadGuard'
 
-/** Minimum play duration to count as an intentional listen (30 seconds) */
 export const MIN_PLAY_DURATION_MS = 30_000
 
 interface SpotifyExtendedRecord {
@@ -44,7 +43,7 @@ const SPOTIFY_NON_MUSIC_FILENAME_RE =
   /(?:streaming_history_video|streaminghistory_podcast|streaminghistory_audiobook)/i
 
 export function isCandidateSpotifyJsonName(filename: string): boolean {
-  // Ignore macOS AppleDouble resource forks and hidden metadata paths inside ZIP archives
+  // Ignore macOS resource-fork files and hidden files in ZIP archives.
   if (filename.includes('__MACOSX/') || filename.includes('__MACOSX\\')) return false
   const base = filename.split(/[\\/]/).pop() ?? filename
   if (base.startsWith('.')) return false
@@ -53,15 +52,11 @@ export function isCandidateSpotifyJsonName(filename: string): boolean {
   return SPOTIFY_JSON_FILENAME_RE.test(base)
 }
 
-/**
- * Parse Spotify basic Account Data UTC timestamp ("YYYY-MM-DD HH:mm" or "YYYY-MM-DD HH:mm:ss")
- * or ISO-8601 Extended History timestamp ("2026-03-14T22:45:12Z") into epoch ms.
- */
 export function parseSpotifyTimestamp(raw: string): number | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
 
-  // Basic 1-year Account Data format: "2026-03-14 22:45" (stored in UTC without Z suffix)
+  // Basic exports from Spotify store UTC timestamps without a Z suffix.
   const basicMatch = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed)
   if (basicMatch) {
     const year = Number(basicMatch[1])
@@ -95,7 +90,7 @@ export function parseSpotifyTimestamp(raw: string): number | null {
     return ms
   }
 
-  // Require an ISO-8601 calendar prefix so V8 Date.parse never accepts arbitrary strings like "Track 1"
+  // Check for an ISO-8601 date prefix so Date.parse rejects text that is not a date.
   if (!/^\d{4}-\d{2}-\d{2}[T\s]/.test(trimmed)) return null
   const parsed = Date.parse(trimmed)
   return Number.isFinite(parsed) ? parsed : null
@@ -116,8 +111,7 @@ function isBasicRecord(rec: RawSpotifyRecord): boolean {
 }
 
 /**
- * Yield raw UTF-8 JSON buffers one file/entry at a time so large multi-year ZIP exports
- * do not hold all decoded JSON strings simultaneously in heap memory.
+ * Read one JSON buffer at a time to reduce memory use on large ZIP archives.
  */
 function* iterateSpotifyJsonEntries(
   files: readonly AdapterInputFile[],
@@ -232,7 +226,6 @@ export const spotifyAdapter: MusicHistoryAdapter = {
         if (isExtendedRecord(item)) {
           recognizedAnySpotifySchema = true
 
-          // Filter out podcasts and audiobooks automatically
           if (
             item.episode_name != null ||
             item.episode_show_name != null ||
@@ -355,8 +348,7 @@ export const spotifyAdapter: MusicHistoryAdapter = {
       message: `Sorting ${plays.length.toLocaleString('en-US')} plays locally…`,
     })
 
-    // Deterministic sort with full tie-breakers so identical plays (including minute-granularity
-    // basic Account Data timestamps) always sit adjacent for O(n) deduplication
+    // Sort identical plays next to each other so one pass removes duplicates.
     plays.sort(
       (a, b) =>
         a.ts - b.ts ||
@@ -367,7 +359,6 @@ export const spotifyAdapter: MusicHistoryAdapter = {
         (b.skipped !== undefined ? 1 : 0) - (a.skipped !== undefined ? 1 : 0),
     )
 
-    // Deduplicate identical entries when overlapping JSON dumps are dropped together
     const deduped: NormalizedPlay[] = []
     for (let i = 0; i < plays.length; i++) {
       const curr = plays[i]!
@@ -390,7 +381,6 @@ export const spotifyAdapter: MusicHistoryAdapter = {
 
     for (let i = 0; i < deduped.length; i++) {
       const p = deduped[i]!
-      // Convert UTC timestamp to local browser calendar year
       yearsSet.add(new Date(p.ts).getFullYear())
       totalMs += p.msPlayed
       if (p.albumName) dedupedWithAlbum++

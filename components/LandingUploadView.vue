@@ -69,7 +69,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
       <ThemeToggleButton floating />
     </div>
 
-    <!-- Left 45% Editorial Upload Column -->
     <section class="editorial-column">
       <div class="editorial-inner">
         <h1 class="hero-heading">How Your Years Sounded</h1>
@@ -80,7 +79,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
           seven outer dot-matrix rings map every day of the calendar year.
         </p>
 
-        <!-- Drop Zone -->
         <div
           role="button"
           :tabindex="isParsing ? -1 : 0"
@@ -138,7 +136,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
               </span>
             </div>
 
-            <!-- Parsing State (DESIGN.md §5): thin concentric SVG progress ring + status + cancel -->
             <div v-else key="parsing" class="drop-zone-content">
               <svg
                 class="parsing-ring-icon"
@@ -193,7 +190,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
           </div>
         </Transition>
 
-        <!-- Inline Error State (DESIGN.md §5: inline muted-terracotta message with quiet dismiss) -->
         <Transition name="feedback-reveal">
           <div v-if="errorMessage" class="drop-error-row" role="alert">
             <p class="drop-error">{{ errorMessage }}</p>
@@ -215,7 +211,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
           </div>
         </Transition>
 
-        <!-- Secondary Button: Explore Demo Data -->
         <button
           type="button"
           class="demo-button"
@@ -225,12 +220,10 @@ function onDropzonePointerLeave(e: PointerEvent): void {
           Explore Demo Data
         </button>
 
-        <!-- Privacy Microcopy -->
         <p class="privacy-note">
           Parsed locally in your browser. Nothing leaves your device.
         </p>
 
-        <!-- Smoothly collapsible Spotify archive FAQ / instructions -->
         <div class="archive-guide">
           <button
             type="button"
@@ -290,7 +283,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
       </div>
     </section>
 
-    <!-- Right 55% Live Ambient Concentric Disc Preview bleeding off the right edge -->
     <section class="preview-column">
       <AmbientVinylPreview
         :accelerated="isDraggingOver || isDropzoneHovered || isParsing"
@@ -598,7 +590,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
   transform: rotate(180deg);
 }
 
-/* Smooth CSS Grid height accordion without child margin snap */
 .archive-guide-drawer {
   display: grid;
   grid-template-rows: 0fr;

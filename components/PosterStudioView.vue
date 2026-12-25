@@ -118,7 +118,6 @@ const activeDimensionHeading = computed(() => {
 
 const activeErrorMessage = computed(() => exportError.value || props.parseErrorMessage)
 
-// Clear transient export errors, cross-highlight pin, and timeline sweep whenever user adjusts poster parameters
 watch(
   () => [
     props.selectedScope,
@@ -219,7 +218,7 @@ function tickTimelineSweep(now: number): void {
   }
   const dt = sweepLastMs > 0 ? Math.min(0.1, (now - sweepLastMs) / 1000) : 0
   sweepLastMs = now
-  // Complete one full clockwise revolution in 18 seconds
+  // Complete one clockwise turn every 18 seconds.
   const next = ((sweepAngleFrac.value ?? 0) + dt / 18) % 1
   sweepAngleFrac.value = next
   sweepRafId = window.requestAnimationFrame(tickTimelineSweep)
@@ -387,7 +386,6 @@ function onReplaceChange(e: Event): void {
     @dragleave.prevent="onDragLeave"
     @drop.prevent="onDrop"
   >
-    <!-- Smoothly Collapsible Archival Press Ledger Sidebar -->
     <aside
       id="press-ledger-panel"
       class="press-ledger"
@@ -471,7 +469,6 @@ function onReplaceChange(e: Event): void {
           </p>
         </div>
 
-        <!-- 1. Year / Multi-Year Scope Selector -->
         <section class="ledger-section" aria-labelledby="scope-heading">
           <h2 id="scope-heading" class="ledger-label">Pressing period</h2>
           <div class="year-pills" role="group" aria-labelledby="scope-heading">
@@ -524,7 +521,6 @@ function onReplaceChange(e: Event): void {
           </div>
         </section>
 
-        <!-- 2. Top Artists vs Top Albums (or Top Tracks fallback) -->
         <section class="ledger-section" aria-labelledby="grouping-heading">
           <h2 id="grouping-heading" class="ledger-label">Inner groove encoding</h2>
           <div class="segmented-toggle" role="group" aria-labelledby="grouping-heading">
@@ -549,7 +545,6 @@ function onReplaceChange(e: Event): void {
           </div>
         </section>
 
-        <!-- 3. Poster Colophon / Annotated Legend Toggle -->
         <section class="ledger-section" aria-labelledby="legend-heading">
           <h2 id="legend-heading" class="ledger-label">Printed legend</h2>
           <div class="segmented-toggle segmented-toggle-3" role="group" aria-labelledby="legend-heading">
@@ -584,7 +579,6 @@ function onReplaceChange(e: Event): void {
           <p class="ledger-hint">{{ legendModeHint }}</p>
         </section>
 
-        <!-- 4. Print / Aspect Format Presets -->
         <section class="ledger-section" aria-labelledby="format-heading">
           <h2 id="format-heading" class="ledger-label">Print format</h2>
           <div class="segmented-toggle segmented-toggle-3" role="group" aria-labelledby="format-heading">
@@ -603,7 +597,6 @@ function onReplaceChange(e: Event): void {
           </div>
         </section>
 
-        <!-- 5. Print Stock & Custom Poster Title -->
         <section class="ledger-section" aria-labelledby="stock-heading">
           <h2 id="stock-heading" class="ledger-label">Print stock</h2>
           <div class="segmented-toggle segmented-toggle-3" role="group" aria-labelledby="stock-heading">
@@ -673,7 +666,6 @@ function onReplaceChange(e: Event): void {
           </div>
         </section>
 
-        <!-- Archival Ink Key Readout (hover or click to cross-highlight on the disc) -->
         <section class="ledger-section ink-key-section" aria-labelledby="ink-key-heading">
           <div class="ink-key-header">
             <h2 id="ink-key-heading" class="ledger-label no-margin">
@@ -740,7 +732,6 @@ function onReplaceChange(e: Event): void {
           </p>
         </section>
 
-        <!-- Export & Archive Actions -->
         <div class="ledger-actions">
           <div class="export-btn-group">
             <button
@@ -877,9 +868,7 @@ function onReplaceChange(e: Event): void {
       </div>
     </aside>
 
-    <!-- Main Poster Exhibition Table -->
     <main class="poster-exhibition">
-      <!-- Discreet Archival Controls when Menu is Collapsed -->
       <Transition name="floating-bar">
         <div v-if="isMenuCollapsed" class="collapsed-floating-bar">
           <button

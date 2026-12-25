@@ -88,7 +88,7 @@ async function readFilesWithGuard(
 export function useArchiveSession() {
   const { resolvedTheme } = useThemeMode()
 
-  // Heavy play-level aggregation depends ONLY on archive, scope, and grouping — never on theme or title
+  // Calculate play totals only when the archive, time scope, or group mode changes.
   const basePosterData = computed<AggregatedPosterData | null>(() => {
     if (!activeArchive.value) return null
     return aggregatePosterData(
@@ -151,7 +151,7 @@ export function useArchiveSession() {
     const files = Array.from(fileList)
     if (files.length === 0) return
 
-    // Cancel any in-flight worker from an earlier drop so stale results never win
+    // Stop any active worker so older results cannot overwrite the new upload.
     const generation = ++activeParseGeneration
     terminateCurrentWorker()
 
@@ -231,7 +231,7 @@ export function useArchiveSession() {
     parseErrorMessage.value = ''
 
     if (wasDemo) {
-      // Exiting demo mode should not destroy a real user archive cached in IndexedDB
+      // Restore the saved user archive after the user exits demo mode.
       const cached = await loadArchiveFromCache()
       if (
         cached &&
@@ -283,7 +283,7 @@ function runWorkerOrFallback(
         )
         currentWorker = worker
       } catch {
-        // Fallback if browser restricts module worker instantiation
+        // Run the parser on the main thread if the browser blocks module workers.
         parseFilesWithAdapters(
           files.map((f) => ({ name: f.name, data: new Uint8Array(f.buffer) })),
           (p) => onStatus(p.message),

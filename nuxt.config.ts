@@ -1,4 +1,3 @@
-// https://nuxt.com/docs/api/configuration/nuxt-config
 const THEME_BOOT_SCRIPT = `(function(){try{var s=localStorage.getItem('vinyl-theme-preference');var d=s==='dark'||((!s||s==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);var t=d?'dark':'light';document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',d?'#171513':'#F4EFE6');}catch(e){}})();`
 
 export default defineNuxtConfig({

@@ -35,10 +35,6 @@ export const LIGHT_POSTER_COLORS: PosterColorPalette = {
   sage: '#6A8478',
 } as const
 
-/**
- * Dark Mode ("Night Pressing"): deep warm obsidian lacquer stock (#171513, never pure #000000)
- * paired with bone primary ink and luminous mineral screenprint accents.
- */
 export const DARK_POSTER_COLORS: PosterColorPalette = {
   paper: '#171513',
   paperElevated: '#201D1A',
@@ -53,7 +49,6 @@ export const DARK_POSTER_COLORS: PosterColorPalette = {
   sage: '#82A395',
 } as const
 
-/** Backwards-compatible default light palette alias */
 export const POSTER_COLORS = LIGHT_POSTER_COLORS
 
 export const LIGHT_TOP_FIVE_INKS: readonly ArchivalInkSpec[] = [
@@ -72,7 +67,6 @@ export const DARK_TOP_FIVE_INKS: readonly ArchivalInkSpec[] = [
   { rank: 5, name: 'Bone', hex: '#D8CFC2' },
 ] as const
 
-/** Backwards-compatible default light Top-5 inks alias */
 export const TOP_FIVE_INKS = LIGHT_TOP_FIVE_INKS
 
 export function getPosterPalette(theme: PosterTheme = 'light'): PosterColorPalette {
@@ -93,7 +87,8 @@ export function hexToRgba(hex: string, alpha: number): string {
 }
 
 /**
- * Shift a hex color's luminance by `factor` (< 1 deepens ink on light paper; > 1 brightens on dark stock).
+ * Multiply RGB channels by factor.
+ * Values below 1 make the color darker. Values above 1 make the color lighter.
  */
 export function adjustHexLuminance(hex: string, factor: number): string {
   const clean = hex.replace('#', '')

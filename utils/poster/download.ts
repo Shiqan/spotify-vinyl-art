@@ -1,6 +1,3 @@
-/**
- * Trigger a browser file download for a generated Blob and clean up the object URL.
- */
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   if (typeof document === 'undefined') return
   const url = URL.createObjectURL(blob)

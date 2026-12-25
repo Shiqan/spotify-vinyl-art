@@ -19,7 +19,6 @@ function getBasePreviewData(): AggregatedPosterData {
 }
 
 const props = defineProps<{
-  /** Speed up subtle rotation when dropzone is hovered, dragged over, or actively parsing */
   accelerated?: boolean
 }>()
 

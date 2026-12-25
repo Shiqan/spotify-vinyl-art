@@ -98,8 +98,6 @@ describe('aggregatePosterData edge cases', () => {
 
   describe('trackCompletion fingerprint metric', () => {
     it('uses skip signals when >= 20% of plays carry a skipped boolean', () => {
-      // 10 plays total: 2 carry `skipped` (exactly 20%), 1 skipped & 1 completed -> 1 - 1/2 = 0.5
-      // All plays have msPlayed >= 120_000 so fallback would have yielded 1.0
       const plays: NormalizedPlay[] = [
         makePlay({ msPlayed: 200_000, skipped: true }),
         makePlay({ msPlayed: 200_000, skipped: false }),
@@ -109,7 +107,6 @@ describe('aggregatePosterData edge cases', () => {
       const result = aggregatePosterData(makeArchive(plays, [2026]), 2026, 'artists')
       expect(result.fingerprintMetrics.trackCompletion).toBeCloseTo(0.5, 6)
 
-      // 5 plays, 4 carry `skipped` (80% >= 20%), 1 skipped -> 1 - 1/4 = 0.75
       const mostlySignaled: NormalizedPlay[] = [
         makePlay({ msPlayed: 45_000, skipped: true }),
         makePlay({ msPlayed: 45_000, skipped: false }),
@@ -122,7 +119,6 @@ describe('aggregatePosterData edge cases', () => {
     })
 
     it('falls back to fraction of plays with msPlayed >= 120_000 when < 20% carry skipped', () => {
-      // 10 plays total: 1 carries `skipped: true` (10% < 20%), 7 have msPlayed >= 120_000 -> 0.7
       const plays: NormalizedPlay[] = [
         makePlay({ msPlayed: 60_000, skipped: true }),
         makePlay({ msPlayed: 90_000 }),
@@ -167,10 +163,6 @@ describe('aggregatePosterData edge cases', () => {
 
   describe('eraTransitionFracs', () => {
     it('detects sustained (2+ consecutive buckets) crown leader shifts and ignores 1-bucket spikes', () => {
-      // Single year 2026 -> weekly buckets (~53 columns).
-      // Artist A leads buckets 2 & 3 (initial sustained leader, no transition yet).
-      // Artist C leads only bucket 8 (1-bucket spike -> ignored).
-      // Artist B leads buckets 15 & 16 (sustained shift -> emits transition at bucket 15).
       const weekPlay = (weekIndex: number, artistName: string, msPlayed: number) =>
         makePlay({
           ts: new Date(2026, 0, 1 + weekIndex * 7, 12, 0, 0).getTime(),
@@ -197,8 +189,6 @@ describe('aggregatePosterData edge cases', () => {
     })
 
     it('deduplicates sustained transitions within 0.032 angle spacing', () => {
-      // 2-year 'all' scope (2025-2026) uses weekly resolution (~105 buckets),
-      // so 2 buckets span ~2/105 (~0.019) < 0.032.
       const weekPlay = (weekOffset: number, artistName: string, msPlayed: number) =>
         makePlay({
           ts: new Date(2025, 0, 1 + weekOffset * 7, 12, 0, 0).getTime(),
@@ -207,19 +197,14 @@ describe('aggregatePosterData edge cases', () => {
         })
 
       const plays: NormalizedPlay[] = [
-        // Initial sustained leader: Artist A at buckets 5, 6
         weekPlay(5, 'Artist A', 2_000_000),
         weekPlay(6, 'Artist A', 2_000_000),
-        // Sustained shift to Artist B at buckets 15, 16 (kept)
         weekPlay(15, 'Artist B', 2_000_000),
         weekPlay(16, 'Artist B', 2_000_000),
-        // Immediate sustained shift back to Artist A at buckets 17, 18 (~0.019 away -> deduplicated)
         weekPlay(17, 'Artist A', 2_000_000),
         weekPlay(18, 'Artist A', 2_000_000),
-        // Later sustained shift to Artist B at buckets 35, 36 (~0.19 away from 15 -> kept)
         weekPlay(35, 'Artist B', 2_000_000),
         weekPlay(36, 'Artist B', 2_000_000),
-        // Anchor end of 2026 so scope 'all' covers 2025-2026
         makePlay({
           ts: new Date(2026, 11, 20, 12, 0, 0).getTime(),
           artistName: 'Artist C',
@@ -249,9 +234,9 @@ describe('aggregatePosterData edge cases', () => {
 
   it('rolling12 perimeter markers have no duplicate month divider ticks at the same angleFrac', () => {
     const endDates = [
-      new Date(2026, 5, 15, 18, 0, 0), // mid-year cross-year window
-      new Date(2026, 11, 31, 20, 0, 0), // exact calendar year boundary
-      new Date(2026, 0, 5, 12, 0, 0), // short partial January at end
+      new Date(2026, 5, 15, 18, 0, 0),
+      new Date(2026, 11, 31, 20, 0, 0),
+      new Date(2026, 0, 5, 12, 0, 0),
     ]
 
     for (const endDate of endDates) {
@@ -318,7 +303,6 @@ describe('aggregatePosterData edge cases', () => {
       const darkRemapped = applyPosterPresentation(lightBase, 'dark')
 
       expect(darkRemapped).toEqual(darkDirect)
-      // Unchanged theme + empty custom title returns the same reference
       expect(applyPosterPresentation(lightBase, 'light', '   ')).toBe(lightBase)
     })
 

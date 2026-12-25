@@ -10,10 +10,6 @@ import {
 
 const registeredAdapters: MusicHistoryAdapter[] = [spotifyAdapter]
 
-/**
- * Register an additional platform adapter (e.g. Apple Music, YouTube Music, Last.fm).
- * Adapters registered later are evaluated after earlier ones unless prepended.
- */
 export function registerAdapter(adapter: MusicHistoryAdapter): void {
   const existingIdx = registeredAdapters.findIndex((a) => a.id === adapter.id)
   if (existingIdx >= 0) {
@@ -44,9 +40,6 @@ export function getAcceptedFileExtensions(): string {
   return Array.from(set).join(',')
 }
 
-/**
- * Inspect and parse dropped/selected files using the first matching platform adapter.
- */
 export async function parseFilesWithAdapters(
   files: readonly AdapterInputFile[],
   onProgress?: AdapterProgressCallback,

@@ -1,9 +1,3 @@
-/**
- * Self-hosted poster font discovery and caching for:
- * 1. Standalone SVG export (`@font-face` WOFF2 data-URI embedding)
- * 2. OffscreenCanvas Web Worker PNG export (`FontFace` ArrayBuffer transfer)
- */
-
 export interface PosterFontAsset {
   family: string
   weight: string
@@ -62,9 +56,7 @@ function parseUnicodeRangeBounds(token: string): [number, number] | null {
 }
 
 /**
- * Match Basic Latin (covering U+0041 'A') and Latin Extended-A (covering U+0100 'Ā')
- * across raw @fontsource ranges (`U+0000-00FF`), minified ranges (`u+00??`),
- * and browser CSSOM stripped-zero serialization (`U+0-FF`, `U+100-2BA`).
+ * Return true if the CSS unicode-range contains Basic Latin (U+0041) or Latin Extended-A (U+0100).
  */
 export function isRelevantUnicodeRange(range: string): boolean {
   const trimmed = range.trim()
@@ -161,10 +153,6 @@ export function resetPosterFontCache(): void {
   cachedEmbeddedSvgCssPromise = null
 }
 
-/**
- * Fetch and cache the self-hosted WOFF2 buffers for the poster's Cormorant Garamond
- * and Source Serif 4 faces so they can be embedded in SVGs or transferred to workers.
- */
 export function loadPosterFontAssets(): Promise<PosterFontAsset[]> {
   if (typeof document === 'undefined' || typeof fetch === 'undefined') {
     return Promise.resolve([])
@@ -215,10 +203,6 @@ export function loadPosterFontAssets(): Promise<PosterFontAsset[]> {
   return promise
 }
 
-/**
- * Build a self-contained `@font-face` CSS block with base64-encoded WOFF2 data URIs
- * so downloaded SVGs render identically in Illustrator, Inkscape, and browsers offline.
- */
 export function loadEmbeddedPosterFontCss(): Promise<string> {
   if (typeof document === 'undefined' || typeof btoa === 'undefined') {
     return Promise.resolve('')

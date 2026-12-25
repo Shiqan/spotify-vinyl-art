@@ -6,7 +6,7 @@ interface CatalogArtist {
   albums: {
     title: string
     tracks: string[]
-    peakMonths: number[] // 0-11 seasonal affinity
+    peakMonths: number[]
     activeYears: number[]
     weight: number
   }[]
@@ -226,10 +226,6 @@ function pickWeighted<T extends { score: number }>(
 
 let cachedDemoArchive: NormalizedArchive | null = null
 
-/**
- * Deterministically generate a rich 4-year (2023–2026) synthetic listening archive
- * with realistic seasonal rotations, weekend surges, quiet travel gaps, and discovery bursts.
- */
 export function createDemoArchive(): NormalizedArchive {
   if (cachedDemoArchive) return cachedDemoArchive
 
@@ -247,10 +243,9 @@ export function createDemoArchive(): NormalizedArchive {
       cursor.setDate(cursor.getDate() + 1)
     ) {
       const month = cursor.getMonth()
-      const dow = cursor.getDay() // 0 Sun .. 6 Sat
+      const dow = cursor.getDay()
       const dayOfYear = Math.floor((cursor.getTime() - startOfYear.getTime()) / 86_400_000)
 
-      // Occasional unplugged days (~9% of days) so the 7-ring contribution matrix looks organic
       const vacationDip = dayOfYear >= 210 && dayOfYear <= 216 ? 0.65 : 0.08
       if (rng() < vacationDip) continue
 
@@ -262,7 +257,6 @@ export function createDemoArchive(): NormalizedArchive {
         Math.round(baseSessions * seasonalWave * (0.45 + rng() * 1.15)),
       )
 
-      // Build candidate pool weighted by year & seasonal affinity
       const candidates: {
         artist: string
         album: string
@@ -276,7 +270,6 @@ export function createDemoArchive(): NormalizedArchive {
           if (!album.activeYears.includes(year)) continue
           const isPeakMonth = album.peakMonths.includes(month)
           const monthFactor = isPeakMonth ? 2.4 : 0.55
-          // Add subtle obsession wave per artist across the year
           const score = album.weight * monthFactor * (0.7 + rng() * 0.6)
           candidates.push({
             artist: artist.name,
@@ -290,13 +283,11 @@ export function createDemoArchive(): NormalizedArchive {
 
       if (candidates.length === 0) continue
 
-      // Pick a "daily mood" primary album for realistic album/artist streaks
       const moodPick = pickWeighted(candidates, totalScore, rng)
 
       let minuteCursor = 8 * 60 + Math.floor(rng() * 180)
 
       for (let t = 0; t < trackCount; t++) {
-        // 58% chance to stay on the day's primary rotation, 30% weighted catalog, 12% long-tail discovery
         let artistName: string
         let albumName: string
         let trackName: string

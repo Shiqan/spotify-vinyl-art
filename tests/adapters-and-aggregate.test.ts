@@ -156,7 +156,6 @@ describe('Spotify Adapter', () => {
         msPlayed: 42_000,
       },
     ]
-    // Reversed order in overlapping second file
     const dumpB = [dumpA[1]!, dumpA[0]!]
 
     const archive = await spotifyAdapter.parse([
@@ -320,7 +319,7 @@ describe('Upload Guards & Timeout Watchdog', () => {
 
     await expect(
       withParseTimeout(
-        () => new Promise<string>(() => {}), // never resolves
+        () => new Promise<string>(() => {}),
         {
           inactivityMs: 25,
           maxTotalMs: 200,
@@ -405,12 +404,11 @@ describe('Generic Platform Adapter Registry', () => {
 describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
   it('computes exact integer calendar day offsets across DST transitions', () => {
     const jan1 = new Date(2026, 0, 1, 0, 0, 0)
-    // After spring-forward DST in late March at 00:15 local time
     const apr6MondayEarly = new Date(2026, 3, 6, 0, 15, 0)
-    const alignedMon = new Date(2025, 11, 29, 0, 0, 0) // Monday Dec 29, 2025
+    const alignedMon = new Date(2025, 11, 29, 0, 0, 0)
 
     expect(localCalendarDayDiff(alignedMon, jan1)).toBe(3)
-    expect(localCalendarDayDiff(alignedMon, apr6MondayEarly)).toBe(98) // exact 14 * 7 days!
+    expect(localCalendarDayDiff(alignedMon, apr6MondayEarly)).toBe(98)
     expect(Math.floor(localCalendarDayDiff(alignedMon, apr6MondayEarly) / 7)).toBe(14)
   })
 
@@ -443,7 +441,7 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
   })
 
   it('adapts multi-year resolution to biweekly (4–6 yrs) and monthly (7+ yrs), and thins 17+ yr labels', () => {
-    const demo = createDemoArchive() // 2023–2026 (4 years)
+    const demo = createDemoArchive()
     const multi4 = aggregatePosterData(demo, 'all', 'artists')
     expect(multi4.headerTitle).toBe('THE YEARS IN SOUND')
     expect(multi4.resolution).toBe('biweekly')
@@ -454,7 +452,6 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
       }
     }
 
-    // Build synthetic 18-year archive (2009–2026) -> monthly resolution + thinned year labels
     const years18 = Array.from({ length: 18 }, (_, i) => 2009 + i)
     const longArchive: NormalizedArchive = {
       id: 'long-18',
@@ -487,7 +484,6 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
     )
     expect(labeledYears).toHaveLength(9)
 
-    // Verify Rolling 12 Months scope spans across year boundary cleanly
     const rolling = aggregatePosterData(demo, 'rolling12', 'artists')
     expect(rolling.headerTitle).toBe('THE LAST 12 MONTHS')
     expect(rolling.resolution).toBe('weekly')
@@ -545,13 +541,11 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
     expect(rows[0]).toHaveLength(3)
     expect(rows[1]).toHaveLength(2)
 
-    // Verify 12 o'clock seam round-trip mapping and micro-labels
     expect(radToFrac(fracToRad(0.25))).toBeCloseTo(0.25, 5)
     expect(radToFrac(fracToRad(0.75))).toBeCloseTo(0.75, 5)
     expect(radToFrac(-Math.PI / 2)).toBe(0)
     expect(computeSeamMicroLabels(geom.cx, geom.cy, geom.discRadius)).toHaveLength(4)
 
-    // Verify Annotated mode geometry, corner callouts, and hatched fingerprint gauges
     const annGeom = computePosterGeometry(1200, 'poster', 'annotated')
     expect(annGeom.discRadius).toBeLessThan(geom.discRadius)
     expect(computeAnnotatedCallouts(annGeom.cx, annGeom.cy, annGeom.discRadius, 1200)).toHaveLength(4)
@@ -562,8 +556,6 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
     const demo = createDemoArchive()
     const agg = aggregatePosterData(demo, 2026, 'artists')
     const { cx, cy, discRadius: R } = computePosterGeometry(1200, 'poster', false)
-
-    // Probe horizontally to the right (3 o'clock = ~April) across normalized radii u
     const probeAt = (u: number) => hitTestPosterPoint(cx + R * u, cy, agg, false, 1200)
 
     expect(probeAt(0.1)?.zone).toBe('spindle')
@@ -625,16 +617,13 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
         const layout = computePosterLayout(fmt.viewBoxWidth, 'poster', mode, fmt.id)
         expect(layout.width).toBe(fmt.viewBoxWidth)
         expect(layout.height).toBe(fmt.viewBoxHeight)
-        // Disc and year labels fit inside the horizontal frame
         expect(layout.cx - layout.discRadius * 1.09).toBeGreaterThan(layout.frame.x)
         expect(layout.cx + layout.discRadius * 1.09).toBeLessThan(
           layout.frame.x + layout.frame.width,
         )
-        // Header sits above the disc and footer sits below the disc
         expect(layout.header.y).toBeLessThan(layout.cy - layout.discRadius)
         expect(layout.footer.y).toBeGreaterThan(layout.cy + layout.discRadius)
 
-        // Format-aware hit-testing locates the center spindle cleanly
         const spindleHit = hitTestPosterPoint(
           layout.cx,
           layout.cy,
@@ -662,7 +651,6 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
   it('generates valid standalone vector SVG posters across formats, legend modes, themes, and XML-escaped labels', () => {
     const demo = createDemoArchive()
     const agg = aggregatePosterData(demo, 2026, 'artists', 'dark')
-    // Inject special XML characters to verify safe escaping
     if (agg.topEntities[0]) {
       agg.topEntities[0] = { ...agg.topEntities[0], label: 'Simon & Garfunkel <Live>' }
     }

@@ -26,7 +26,6 @@ describe('utils/poster/fonts.ts', () => {
   })
 
   it('matches Basic Latin and Latin-Ext unicode-ranges across raw @fontsource, Vite minified CSS, and browser CSSOM', () => {
-    // Raw @fontsource
     expect(
       isRelevantUnicodeRange(
         'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+2000-206F,U+20AC,U+2122',
@@ -36,7 +35,6 @@ describe('utils/poster/fonts.ts', () => {
       isRelevantUnicodeRange('U+0100-02BA,U+02BD-02C5,U+1E00-1E9F,U+2020'),
     ).toBe(true)
 
-    // Vite / esbuild minified production CSS (`u+00??`)
     expect(
       isRelevantUnicodeRange(
         'u+00??,u+0131,u+0152-0153,u+02bb-02bc,u+2000-206f,u+feff,u+fffd',
@@ -46,21 +44,18 @@ describe('utils/poster/fonts.ts', () => {
       isRelevantUnicodeRange('u+0100-02ba,u+02bd-02c5,u+1d00-1dbf,u+1e00-1e9f'),
     ).toBe(true)
 
-    // Blink / WebKit CSSOM stripped leading zeros (`U+0-FF`, `U+100-2BA`)
     expect(isRelevantUnicodeRange('U+0-FF, U+131, U+152-153, U+2000-206F')).toBe(true)
     expect(isRelevantUnicodeRange('U+100-2BA, U+1E00-1E9F')).toBe(true)
 
-    // Empty unicode-range -> full font
     expect(isRelevantUnicodeRange('')).toBe(true)
     expect(isRelevantUnicodeRange('   ')).toBe(true)
 
-    // Non-Latin subsets excluded so SVG embeds remain compact
-    expect(isRelevantUnicodeRange('U+0460-052F,U+1C80-1C8A,U+20B4')).toBe(false) // cyrillic-ext
-    expect(isRelevantUnicodeRange('U+0301,U+0400-045F,U+0490-0491')).toBe(false) // cyrillic
-    expect(isRelevantUnicodeRange('U+0370-0377,U+037A-037F,U+0384-038A')).toBe(false) // greek
+    expect(isRelevantUnicodeRange('U+0460-052F,U+1C80-1C8A,U+20B4')).toBe(false)
+    expect(isRelevantUnicodeRange('U+0301,U+0400-045F,U+0490-0491')).toBe(false)
+    expect(isRelevantUnicodeRange('U+0370-0377,U+037A-037F,U+0384-038A')).toBe(false)
     expect(
       isRelevantUnicodeRange('U+0102-0103,U+0110-0111,U+0128-0129,U+1EA0-1EF9'),
-    ).toBe(false) // vietnamese
+    ).toBe(false)
   })
 
   it('extracts WOFF2 URLs from relative paths, query strings, and inline base64 data URIs', () => {
@@ -110,11 +105,9 @@ describe('utils/poster/fonts.ts', () => {
       configurable: true,
     })
 
-    // 1. Before stylesheets finish loading -> returns [] without poisoning cache
     expect(await loadPosterFontAssets()).toEqual([])
     expect(await loadEmbeddedPosterFontCss()).toBe('')
 
-    // 2. Populate stylesheet with minified `u+00??` and CSSOM `U+100-2BA` rules + non-matching italic/cyrillic rules
     const makeRule = (family: string, weight: string, style: string, range: string, file: string) => ({
       type: 5,
       style: {

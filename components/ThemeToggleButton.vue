@@ -3,7 +3,6 @@ import { computed, ref, onMounted } from 'vue'
 import { useThemeMode } from '~/composables/useThemeMode'
 
 const props = defineProps<{
-  /** Render with an opaque paper pill backing when floating over artwork */
   floating?: boolean
 }>()
 

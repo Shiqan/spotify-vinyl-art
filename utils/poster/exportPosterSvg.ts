@@ -29,9 +29,7 @@ export interface ExportSvgOptions {
   format?: PosterFormat
   legendMode?: LegendMode
   theme?: PosterTheme
-  /** Optional `@font-face` CSS block (with base64 WOFF2 data URIs) to embed inside `<defs><style>` */
   embeddedFontCss?: string
-  /** Optional text width measurer for exact colophon & header scaling in browser environments */
   measureTextWidth?: (text: string, font: string) => number
 }
 
@@ -59,10 +57,6 @@ function arcPath(cx: number, cy: number, r: number, startRad: number, endRad: nu
   return `M ${n(x0)} ${n(y0)} A ${n(r)} ${n(r)} 0 ${largeArc} 1 ${n(x1)} ${n(y1)}`
 }
 
-/**
- * Generate a complete, standalone, print-ready vector SVG string for any format preset and legend mode.
- * Shares all geometry and encoding math with the on-screen stage and 300-DPI PNG renderer.
- */
 export function buildPosterSvgString(
   data: AggregatedPosterData,
   options: ExportSvgOptions = {},
@@ -93,13 +87,11 @@ export function buildPosterSvgString(
     `</defs>`,
   )
 
-  // 1. Paper stock background & 1px archival hairline frame
   parts.push(
     `<rect x="0" y="0" width="${width}" height="${height}" fill="${palette.paper}" />`,
     `<rect x="${n(frame.x)}" y="${n(frame.y)}" width="${n(frame.width)}" height="${n(frame.height)}" fill="none" stroke="${palette.inkPrimary}" stroke-opacity="${frame.strokeOpacity}" stroke-width="${n(frame.strokeWidth)}" />`,
   )
 
-  // 2. Center spindle & label core
   parts.push(`<g id="spindle-core">`)
   parts.push(
     `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(R * DISC_RINGS.labelCore)}" fill="${palette.paperElevated}" fill-opacity="0.72" stroke="${palette.borderHairline}" stroke-opacity="0.9" stroke-width="${n(hairline)}" />`,
@@ -120,7 +112,6 @@ export function buildPosterSvgString(
   )
   parts.push(`</g>`)
 
-  // 3. Stippled discovery band
   parts.push(`<g id="discovery-band">`)
   const stippleInner = R * DISC_RINGS.stippleInner
   const stippleOuter = R * DISC_RINGS.stippleOuter
@@ -182,7 +173,6 @@ export function buildPosterSvgString(
   }
   parts.push(`</g>`)
 
-  // 4. Top-5 concentric grooves
   parts.push(`<g id="top-five-grooves">`)
   const buckets = data.buckets
   const nBuckets = buckets.length
@@ -242,7 +232,6 @@ export function buildPosterSvgString(
   }
   parts.push(`</g>`)
 
-  // 5. Peak barcode ring
   parts.push(`<g id="peak-barcode">`)
   const barcodeBaseR = R * DISC_RINGS.barcodeBase
   const barcodeMaxLen = R * DISC_RINGS.barcodeMaxLen
@@ -263,7 +252,6 @@ export function buildPosterSvgString(
   }
   parts.push(`</g>`)
 
-  // 6. Ruler, Dominant Crown, Debut Diamonds & Era Transition Hatches
   parts.push(`<g id="ruler-and-crown">`)
   const rulerR = R * 0.768
   parts.push(
@@ -301,7 +289,6 @@ export function buildPosterSvgString(
     }
   }
 
-  // Debut diamonds
   const diamondSize = Math.max(2.6, 3.3 * unit)
   for (const debut of data.topEntityDebuts ?? []) {
     const theta = fracToRad(debut.angleFrac)
@@ -313,7 +300,6 @@ export function buildPosterSvgString(
     )
   }
 
-  // Era transition hatches
   const hatchWidth = n(Math.max(0.65, hairline * 0.82))
   for (const seg of computeEraTransitionHatchLines(data.eraTransitionFracs ?? [], cx, cy, R)) {
     parts.push(
@@ -322,7 +308,6 @@ export function buildPosterSvgString(
   }
   parts.push(`</g>`)
 
-  // 7. 7-Ring Contribution Dot Matrix
   parts.push(`<g id="contribution-dot-matrix">`)
   const {
     dotOuterR,
@@ -371,7 +356,6 @@ export function buildPosterSvgString(
   }
   parts.push(`</g>`)
 
-  // 8. Perimeter Calendar Axis, Ticks, Seam Labels & Tangential Month/Year Labels
   parts.push(`<g id="perimeter-calendar">`)
   parts.push(
     `<path d="${buildOpenDiscArcPath(cx, cy, R)}" fill="none" stroke="${palette.inkPrimary}" stroke-opacity="${POSTER_LAYOUT.perimeterStrokeOpacity}" stroke-width="${n(Math.max(1, POSTER_LAYOUT.perimeterStrokeWidth * unit))}" />`,
@@ -400,7 +384,6 @@ export function buildPosterSvgString(
   }
   parts.push(`</g>`)
 
-  // 9. Poster Header & Footer (width-clamped to 84% of poster width so custom titles never clip)
   const maxTextSpan = width * 0.84
   const headerUpper = data.headerTitle.toUpperCase()
   const footerUpper = data.footerSubtitle.toUpperCase()
@@ -436,7 +419,6 @@ export function buildPosterSvgString(
   )
   parts.push(`</g>`)
 
-  // 10. Annotated Print Extras
   if (annotated.visible) {
     parts.push(`<g id="annotated-extras">`)
     for (const c of computeAnnotatedCallouts(cx, cy, R, width)) {
@@ -500,7 +482,6 @@ export function buildPosterSvgString(
     parts.push(`</g>`)
   }
 
-  // 11. Pure-Vector Colophon Legend (shared layout math with screen stage & PNG renderer; width-clamped)
   if (colophon.visible && data.topEntities.length > 0) {
     parts.push(`<g id="colophon-legend">`)
     parts.push(
@@ -549,9 +530,6 @@ function createBrowserTextMeasurer(): ((text: string, font: string) => number) |
   }
 }
 
-/**
- * Trigger a browser download of the standalone vector SVG poster with embedded self-hosted fonts.
- */
 export async function exportPosterSvg(
   data: AggregatedPosterData,
   options: ExportSvgOptions = {},

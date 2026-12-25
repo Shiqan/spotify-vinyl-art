@@ -9,9 +9,6 @@ function hasDraggedFiles(e: DragEvent): boolean {
   return Boolean(e.dataTransfer?.types?.includes('Files'))
 }
 
-/**
- * Tracks nested file drag-enter/leave events and dispatches dropped files.
- */
 export function useFileDrop(options: UseFileDropOptions) {
   const isDraggingOver = ref(false)
   let dragDepth = 0

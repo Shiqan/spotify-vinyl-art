@@ -1,18 +1,13 @@
 import { AdapterParseError, DEFAULT_EXPECTED_FORMAT_HINT } from './types'
 
-/** Maximum combined raw file size accepted in a single browser drop (500 MB) */
 export const MAX_UPLOAD_TOTAL_BYTES = 500 * 1024 * 1024
 
-/** Maximum cumulative uncompressed JSON size unpacked from ZIP archives (500 MB zip-bomb guard) */
 export const MAX_UNZIPPED_JSON_BYTES = 500 * 1024 * 1024
 
-/** Default inactivity timeout if parsing stalls without emitting progress (45 seconds) */
 export const DEFAULT_PARSE_INACTIVITY_TIMEOUT_MS = 45_000
 
-/** Hard upper ceiling for any single parse operation (2 minutes) */
 export const DEFAULT_PARSE_MAX_TOTAL_TIMEOUT_MS = 120_000
 
-/** Timeout for reading raw bytes from disk / cloud-synced file handles (30 seconds) */
 export const DEFAULT_FILE_READ_TIMEOUT_MS = 30_000
 
 export interface CandidateFileMeta {
@@ -20,9 +15,6 @@ export interface CandidateFileMeta {
   size: number
 }
 
-/**
- * Filter file-like items by case-insensitive suffix match against accepted extensions.
- */
 export function filterAcceptedFiles<T extends { name: string }>(
   files: readonly T[],
   acceptedExtensions: readonly string[],
@@ -35,9 +27,6 @@ export function filterAcceptedFiles<T extends { name: string }>(
   })
 }
 
-/**
- * Validate file extensions, empty/folder drops, and memory bounds before allocating ArrayBuffers.
- */
 export function validateCandidateFiles(
   files: readonly CandidateFileMeta[],
   acceptedExtensions: readonly string[],
@@ -48,7 +37,7 @@ export function validateCandidateFiles(
 
   if (matchingFiles.length === 0) {
     const sample = files[0]!.name || 'selected item'
-    // Folders dropped from OS file managers often have no extension and size 0
+    // OS file managers report dropped folders with no extension and a size of 0.
     if (!sample.includes('.') && files[0]!.size === 0) {
       throw new AdapterParseError(
         `“${sample}” looks like a folder. Drop your Spotify .zip archive or select the Streaming_History_Audio_*.json files inside the folder.`,
@@ -84,8 +73,8 @@ export interface ParseWatchdogOptions {
 }
 
 /**
- * Execute an async task under both an inactivity heartbeat timer and a hard total deadline.
- * Calling `heartbeat()` resets the inactivity timer while steady progress is being made.
+ * Run an async task with an idle timer and a total time limit.
+ * Call heartbeat() to reset the idle timer.
  */
 export function withParseTimeout<T>(
   task: (heartbeat: () => void) => Promise<T>,

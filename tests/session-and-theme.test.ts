@@ -95,11 +95,9 @@ describe('useArchiveSession & race guards', () => {
     const session = useArchiveSession()
     const hydratePromise = session.hydrateFromIndexedDB()
 
-    // User clicks "Explore Demo Data" before IndexedDB finishes opening
     session.loadDemoData()
     expect(session.activeArchive.value?.isDemo).toBe(true)
 
-    // Now IndexedDB finishes and returns the cached archive — must NOT overwrite demo session
     triggerIdbOpen!()
     await hydratePromise
 

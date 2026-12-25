@@ -49,18 +49,19 @@ const isKeyboardInspecting = ref(false)
 const keyboardRingIdx = ref(0)
 const keyboardSliceIdx = ref(0)
 
+// Define ring radii from the outer edge (1.0) to the center label (0.16) for keyboard focus.
 const KEYBOARD_RING_RADII = [
-  1.0, // Perimeter Calendar Axis
-  0.904, // 7-Ring Radial Calendar
-  0.798, // Dominant Rotation Crown
-  0.742, // Radial Peak Waveform
-  0.694, // Top Groove #1
-  0.625, // Top Groove #2
-  0.56, // Top Groove #3
-  0.497, // Top Groove #4
-  0.435, // Top Groove #5
-  0.351, // Stippled Discovery Band
-  0.16, // Recessed Vinyl Label
+  1.0,
+  0.904,
+  0.798,
+  0.742,
+  0.694,
+  0.625,
+  0.56,
+  0.497,
+  0.435,
+  0.351,
+  0.16,
 ] as const
 const KEYBOARD_SLICE_STEPS = 12
 
@@ -236,7 +237,7 @@ const sweepInspection = computed<PosterHoverInspection | null>(() => {
   }
   const { cx, cy, discRadius: R, width } = layout.value
   const theta = fracToRad(props.sweepAngleFrac)
-  // Sample the Dominant Crown ring so the sweep reads out the active period & leader
+  // Read the crown ring at 0.798 R to get the active period and leader.
   return hitTestPosterPoint(
     cx + Math.cos(theta) * R * 0.798,
     cy + Math.sin(theta) * R * 0.798,
@@ -255,7 +256,6 @@ const liveAnnouncement = computed(() => {
   return `${activeInspection.value.title}. ${activeInspection.value.metric}. ${activeInspection.value.explanation}`
 })
 
-/** Build an SVG annular sector `<path d="...">` highlighting the hovered time slice */
 const highlightSectorPath = computed<string | null>(() => {
   const info = activeInspection.value
   if (!info) return null
@@ -545,17 +545,14 @@ onBeforeUnmount(() => {
       @keydown="handleFigureKeydown"
       @blur="handleFigureBlur"
     >
-      <!-- High-DPI Canvas layer: paper grain, stippled ring, etched vinyl grooves & 7-ring dot matrix -->
       <canvas ref="canvasRef" class="poster-canvas-layer" aria-hidden="true" />
 
-      <!-- Razor-sharp Vector SVG layer (DESIGN.md §6): 1px frame, calendar axis, date labels, header, footer & hover highlights -->
       <svg
         class="poster-svg-layer"
         :viewBox="`0 0 ${layout.width} ${layout.height}`"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
       >
-        <!-- Outer 1px archival print hairline frame -->
         <rect
           :x="layout.frame.x"
           :y="layout.frame.y"
@@ -567,7 +564,6 @@ onBeforeUnmount(() => {
           :stroke-width="layout.frame.strokeWidth"
         />
 
-        <!-- Header -->
         <text
           :x="layout.header.x"
           :y="layout.header.y"
@@ -579,7 +575,6 @@ onBeforeUnmount(() => {
           {{ data.headerTitle.toUpperCase() }}
         </text>
 
-        <!-- Perimeter Calendar Baseline Arc (open 12 o'clock index seam) -->
         <path
           :d="openDiscArcPath"
           fill="none"
@@ -588,7 +583,6 @@ onBeforeUnmount(() => {
           :stroke-width="Math.max(1, POSTER_LAYOUT.perimeterStrokeWidth * layout.unit)"
         />
 
-        <!-- Radial Scale Micro-Labels inside the 12 o'clock seam -->
         <g class="poster-svg-seam-labels">
           <text
             v-for="sl in seamMicroLabels"
@@ -604,7 +598,6 @@ onBeforeUnmount(() => {
           </text>
         </g>
 
-        <!-- Perimeter Ticks -->
         <g class="poster-svg-ticks">
           <line
             v-for="tick in svgPerimeter.ticks"
@@ -619,7 +612,6 @@ onBeforeUnmount(() => {
           />
         </g>
 
-        <!-- Tangential Month & Year Labels -->
         <g class="poster-svg-dates">
           <text
             v-for="lbl in svgPerimeter.labels"
@@ -636,7 +628,6 @@ onBeforeUnmount(() => {
           </text>
         </g>
 
-        <!-- Cross-Highlight Concentric Groove Ring when hovering/pinning a Top-5 entity in the ledger -->
         <g
           v-if="highlightedGrooveRing && !activeInspection"
           class="poster-svg-cross-highlight"
@@ -663,7 +654,6 @@ onBeforeUnmount(() => {
           />
         </g>
 
-        <!-- Interactive Section & Time-Slice Highlight Overlay (screen only, never in export) -->
         <g v-if="activeInspection" class="poster-svg-highlight">
           <circle
             v-if="Math.abs(activeInspection.highlight.outerR - activeInspection.highlight.innerR) < 0.5"
@@ -730,7 +720,6 @@ onBeforeUnmount(() => {
           </g>
         </g>
 
-        <!-- Play Timeline Radial Sweep Cursor -->
         <line
           v-if="sweepLineCoords"
           :x1="sweepLineCoords.x1.toFixed(2)"
@@ -742,7 +731,6 @@ onBeforeUnmount(() => {
           stroke-width="1.4"
         />
 
-        <!-- Footer -->
         <text
           :x="layout.footer.x"
           :y="layout.footer.y"
@@ -754,7 +742,6 @@ onBeforeUnmount(() => {
           {{ data.footerSubtitle.toUpperCase() }}
         </text>
 
-        <!-- Optional Annotated Print Callouts, Hatched Fingerprint Gauges & Sparkline -->
         <g v-if="layout.annotated.visible" class="poster-svg-annotated">
           <g v-for="c in annotatedCallouts" :key="c.key">
             <polyline
@@ -793,7 +780,6 @@ onBeforeUnmount(() => {
             </text>
           </g>
 
-          <!-- Hatched Divider -->
           <g>
             <line
               v-for="(hx, i) in annotatedDividerHatches"
@@ -808,7 +794,6 @@ onBeforeUnmount(() => {
             />
           </g>
 
-          <!-- Hatched Fingerprint Gauges -->
           <g v-for="(g, gIdx) in annotatedGauges" :key="g.key">
             <text
               :x="layout.annotated.gaugeLeftX"
@@ -841,7 +826,6 @@ onBeforeUnmount(() => {
             </text>
           </g>
 
-          <!-- Macro Volume Sparkline -->
           <line
             :x1="layout.annotated.sparkLeft"
             :y1="layout.annotated.sparkBottom"
@@ -869,7 +853,6 @@ onBeforeUnmount(() => {
           </text>
         </g>
 
-        <!-- Pure-Vector Archival Colophon Legend (shared geometry with PNG & SVG exports) -->
         <g v-if="layout.colophon.visible && colophonRows.length > 0" class="poster-svg-legend">
           <line
             :x1="layout.colophon.ruleX1"
@@ -920,12 +903,10 @@ onBeforeUnmount(() => {
       </svg>
     </figure>
 
-    <!-- Screen-reader live region for keyboard & tap disc inspection -->
     <div class="visually-hidden" aria-live="polite" aria-atomic="true">
       {{ liveAnnouncement }}
     </div>
 
-    <!-- Floating Archival Inspection Placard (docks cleanly inside poster bottom on touch/mobile so it never overflows) -->
     <Transition name="loupe-fade">
       <div
         v-if="activeInspection"

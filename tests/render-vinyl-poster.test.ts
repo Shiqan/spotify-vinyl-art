@@ -300,7 +300,6 @@ function makeArchive(plays: NormalizedPlay[], availableYears: number[]): Normali
 
 function buildSamplePosterData() {
   const plays: NormalizedPlay[] = [
-    // Distinct Top-5 + long-tail artists across the year so grooves, debuts, era shifts, and peaks populate
     makePlay(0, 5, 'Radiohead', 45, 22),
     makePlay(0, 14, 'Radiohead', 38, 21),
     makePlay(1, 3, 'Portishead', 36, 23),
@@ -439,7 +438,6 @@ describe('utils/poster/renderVinylPoster.ts', () => {
     for (const lbl of labels) {
       expect(joinedAll).toContain(lbl.text)
     }
-    // Seam micro-labels at 12 o'clock
     for (const seamText of ['M', 'S', '#1', '#5']) {
       expect(includedRecorder.fillTextCalls.some((c) => c.text === seamText)).toBe(true)
     }

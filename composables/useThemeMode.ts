@@ -39,7 +39,7 @@ export function useThemeMode() {
         preference.value = saved
       }
     } catch {
-      // Ignore storage access errors in restricted modes
+      // Ignore storage errors when browser settings block localStorage.
     }
 
     applyThemeToDom(resolvedTheme.value)
@@ -58,7 +58,7 @@ export function useThemeMode() {
       try {
         window.localStorage.setItem(STORAGE_KEY, next)
       } catch {
-        // Non-fatal
+        // Ignore storage errors when browser settings block localStorage.
       }
     }
     applyThemeToDom(resolvedTheme.value)

@@ -45,7 +45,7 @@ async function registerWorkerFonts(fonts: readonly WorkerFontPayload[]): Promise
         const loaded = await face.load()
         scope.fonts!.add(loaded)
       } catch {
-        // Non-fatal: worker falls back to Georgia/serif if a subset fails to load
+        // Use fallback serif fonts if a font file fails to load.
       }
     }),
   )

@@ -44,34 +44,19 @@ export type PosterCanvasContext =
   | OffscreenCanvasRenderingContext2D
 
 export interface RenderPosterOptions {
-  /** Target pixel width (height is derived from format aspect ratio, e.g. 3600 -> 4800 for 3:4) */
   width: number
-  /** Whether to draw the full framed poster (background, 1px border, header, footer, legend) or disc only */
   mode: 'poster' | 'disc-only'
-  /** Format preset ('poster-3-4' | 'vinyl-1-1' | 'wallpaper-9-16'); defaults to 'poster-3-4' */
   format?: PosterFormat
-  /** Optional explicit theme override; defaults to `data.theme` */
   theme?: PosterTheme
-  /** Show the discreet archival colophon legend beneath the footer */
   showLegend?: boolean
-  /** Explicit legend mode ('minimal' | 'colophon' | 'annotated'); overrides `showLegend` when set */
   legendMode?: LegendMode
-  /** Render subtle ~3% archival paper fiber grain */
   paperGrain?: boolean
-  /**
-   * When false, omits perimeter ticks/labels and header/footer text from the canvas
-   * so an aligned SVG layer can render razor-sharp vector typography on screen (DESIGN.md §6).
-   * Defaults to true (used for 300-DPI PNG export and ambient landing preview).
-   */
+  /** Set to false on screen so the SVG overlay draws crisp text and perimeter ticks. */
   includeTypographyAndTicks?: boolean
-  /**
-   * Optional Top-5 entity rank index (0..4) to solo-highlight on screen while dimming other layers.
-   * Never set during print exports.
-   */
+  /** Highlight one Top-5 rank (0 to 4) on screen. Do not set this value during export. */
   highlightedRankIdx?: number | null
 }
 
-/** Print-ready 300-DPI 12x16" dimensions */
 export const PRINT_EXPORT_WIDTH = 3600
 export const PRINT_EXPORT_HEIGHT = 4800
 
@@ -110,7 +95,6 @@ function getPaperGrainPattern(
       for (let i = 0; i < img.data.length; i += 4) {
         const isPrimarySpeck = rng() > 0.52
         if (theme === 'dark') {
-          // Warm cotton-rag silver/umber micro-fibers on obsidian stock
           img.data[i] = isPrimarySpeck ? 237 : 8
           img.data[i + 1] = isPrimarySpeck ? 230 : 7
           img.data[i + 2] = isPrimarySpeck ? 218 : 6
@@ -169,10 +153,6 @@ function drawTrackedText(
   ctx.restore()
 }
 
-/**
- * Render the concentric vinyl artwork (standalone disc or full 3:4 archival poster)
- * onto an HTML5 Canvas at any target width (from screen DPI up to 3600x4800 300-DPI print).
- */
 export function renderVinylArtwork(
   ctx: PosterCanvasContext,
   data: AggregatedPosterData,
@@ -428,9 +408,7 @@ function drawTopEntityGrooves(
       continue
     }
 
-    // Group active buckets into contiguous runs for smooth radial area ribbons
     for (const { avgIntensity, samples } of computeGrooveRuns(buckets, spec.rankIdx)) {
-      // 1. Filled smooth radial area ribbon
       ctx.beginPath()
       for (let s = 0; s < samples.length; s++) {
         const smp = samples[s]!
@@ -455,13 +433,11 @@ function drawTopEntityGrooves(
       )
       ctx.fill()
 
-      // 2. Concentric etched micro-grooves modulated across the smoothed run
       const startRad = samples[0]!.theta
       const endRad = samples[samples.length - 1]!.theta
       for (let g = 0; g < spec.microGrooves; g++) {
         const gFrac = (g + 0.5) / spec.microGrooves
         const gRadius = rIn + gFrac * maxBandWidth
-        // Center micro-grooves stay continuous; outer micro-grooves appear with intensity
         const distFromCenter = Math.abs(gFrac - 0.5) * 2
         if (avgIntensity < distFromCenter * 0.72) continue
 
@@ -729,7 +705,7 @@ function drawContributionDotMatrix(
       : matchesFocus
         ? Math.min(0.98, 0.62 + 0.36 * cell.intensity)
         : 0.38 + 0.52 * cell.intensity
-    // Deepen pigment luminance on p80+ cells so high-volume days stay crisp without oversized blobs
+    // Change brightness on high-volume dots to keep adjacent dots distinct.
     const inkHex =
       cell.intensity > 0.78
         ? adjustHexLuminance(cell.colorHex, theme === 'dark' ? 1.16 : 0.78)
@@ -783,7 +759,6 @@ function drawPerimeterCalendar(
     ctx.stroke()
   }
 
-  // Subtle radial scale micro-labels inside the 12 o'clock seam
   const seamLabels = computeSeamMicroLabels(cx, cy, R)
   const seamFontPx = Math.max(8, Math.round(9.5 * unit))
   ctx.font = `400 ${seamFontPx}px "Source Serif 4", Georgia, serif`
@@ -863,7 +838,6 @@ function drawAnnotatedPrintExtras(
   const { cx, cy, discRadius: R, width, unit, annotated, colophon } = layout
   ctx.save()
 
-  // 1. 4-corner minimal hairline callout hints
   const callouts = computeAnnotatedCallouts(cx, cy, R, width)
   for (const c of callouts) {
     ctx.beginPath()
@@ -886,7 +860,6 @@ function drawAnnotatedPrintExtras(
     ctx.fillText(c.lines[1], c.textX, c.textY + 28 * unit)
   }
 
-  // 2. Hatched horizontal divider above lower editorial block
   ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.38)
   ctx.lineWidth = Math.max(0.75, 0.85 * unit)
   for (let hx = annotated.dividerXStart; hx <= annotated.dividerXEnd; hx += annotated.dividerHatchStep) {
@@ -896,7 +869,6 @@ function drawAnnotatedPrintExtras(
     ctx.stroke()
   }
 
-  // 3. Left column: 4 hatched fingerprint gauges
   const gauges = buildAnnotatedGaugeRows(data.fingerprintMetrics)
   ctx.textBaseline = 'middle'
   gauges.forEach((g, idx) => {
@@ -924,7 +896,6 @@ function drawAnnotatedPrintExtras(
     ctx.fillText(g.pctLabel, annotated.gaugeBarX + g.totalHatches * annotated.gaugeStepX + 8 * unit, gy)
   })
 
-  // 4. Right column: 1px weekly/bucket volume sparkline with peak callout
   const sparkW = annotated.sparkRight - annotated.sparkLeft
   const sparkH = annotated.sparkBottom - annotated.sparkTop
 
@@ -959,7 +930,6 @@ function drawAnnotatedPrintExtras(
     annotated.sparkTop - 8 * unit,
   )
 
-  // 5. Compact bottom colophon
   if (colophon.visible && data.topEntities.length > 0) {
     drawArchivalLegend(ctx, palette, data, layout)
   }
@@ -1074,7 +1044,7 @@ async function renderPosterPngOnMainThread(
   legendMode: LegendMode,
   format: PosterFormat,
 ): Promise<Blob> {
-  // Yield one paint frame so "Pressing PNG…" UI feedback renders before synchronous work
+  // Wait for one animation frame so the screen updates before Canvas work starts.
   if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
     await new Promise<void>((resolve) => {
       window.requestAnimationFrame(() => resolve())
@@ -1105,10 +1075,6 @@ async function renderPosterPngOnMainThread(
   return blob
 }
 
-/**
- * Render an offscreen high-resolution print-ready PNG Blob matching the selected format and trigger download.
- * Prefers an OffscreenCanvas Web Worker to keep the UI responsive, with a seamless main-thread fallback.
- */
 export async function exportHighResPosterPng(
   data: AggregatedPosterData,
   legend: boolean | LegendMode,
@@ -1130,7 +1096,7 @@ export async function exportHighResPosterPng(
   if (canUseOffscreenWorker) {
     try {
       const assets = await loadPosterFontAssets()
-      // Clone ArrayBuffers so cached font buffers remain intact after transfer
+      // Copy each ArrayBuffer so cached font data stays valid after Worker transfer.
       const fonts: WorkerFontPayload[] = assets.map((a) => ({
         family: a.family,
         weight: a.weight,

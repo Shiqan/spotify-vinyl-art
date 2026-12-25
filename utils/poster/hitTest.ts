@@ -20,14 +20,10 @@ export type PosterZoneId =
   | 'perimeter'
 
 export interface PosterHoverHighlight {
-  /** Inner radius in viewBox units */
   innerR: number
-  /** Outer radius in viewBox units */
   outerR: number
-  /** Optional angular slice [0..1] clockwise from 12 o'clock */
   startAngleFrac?: number
   endAngleFrac?: number
-  /** Optional focused dot target in viewBox coordinates */
   dotTarget?: {
     x: number
     y: number
@@ -80,7 +76,7 @@ const SHORT_MONTHS = [
   'Dec',
 ] as const
 
-/** Groove hit zones split the gap between neighbouring bands so every pixel maps to one groove */
+/** Split gaps between adjacent groove bands so every radius in the zone maps to one groove. */
 const GROOVE_ZONE_INNER = 0.404
 const GROOVE_ZONE_OUTER = 0.723
 
@@ -128,7 +124,6 @@ function formatBucketPeriodLabel(data: AggregatedPosterData, col: number): strin
   const startDate = addLocalDays(data.alignedStartMondayMs, col * daysPerCol)
   const endDate = addLocalDays(data.alignedStartMondayMs, col * daysPerCol + daysPerCol - 1)
 
-  // Clamp displayed dates to the actual archive range boundaries
   const clampedStart =
     startDate.getTime() < data.rangeStartMs ? new Date(data.rangeStartMs) : startDate
   const clampedEnd =
@@ -154,10 +149,6 @@ function groupingPluralNoun(grouping: AggregatedPosterData['effectiveGrouping'])
   return 'tracks'
 }
 
-/**
- * Inspect a pointer coordinate `(viewX, viewY)` in `1200 x 1600` poster viewBox space
- * and return structured explanation + SVG highlight geometry for the hovered vinyl zone.
- */
 export function hitTestPosterPoint(
   viewX: number,
   viewY: number,
@@ -179,10 +170,8 @@ export function hitTestPosterPoint(
   const dist = Math.hypot(dx, dy)
   const u = dist / R
 
-  // Outside the perimeter calendar labels -> no disc hover active
   if (u > 1.125) return null
 
-  // Angle clockwise from 12 o'clock seam normalized to [0, 1)
   const rawRad = Math.atan2(dy, dx)
   const angleFrac = radToFrac(rawRad)
 
@@ -191,7 +180,6 @@ export function hitTestPosterPoint(
   const bucket = data.buckets[col]
   const periodLabel = formatBucketPeriodLabel(data, col)
 
-  // 1. Center Spindle & Label Core (u < 0.314)
   if (u < 0.314) {
     const yearsLabel =
       data.yearsCovered.length > 1
@@ -212,7 +200,6 @@ export function hitTestPosterPoint(
     }
   }
 
-  // 2. Stippled Discovery & Long-Tail Grain Band (0.314 <= u < 0.404)
   if (u < 0.404) {
     const distinctCount = bucket?.distinctEntities ?? 0
     const otherMins = bucket?.otherMinutes ?? 0
@@ -234,7 +221,6 @@ export function hitTestPosterPoint(
     }
   }
 
-  // 3. Top-5 Concentric Vinyl Groove Bands (0.404 <= u < 0.723)
   if (u < GROOVE_ZONE_OUTER) {
     const groove =
       GROOVE_BANDS.find((g) => u >= g.hitInner && u < g.hitOuter) ?? GROOVE_BANDS[0]!
@@ -276,7 +262,6 @@ export function hitTestPosterPoint(
     }
   }
 
-  // 4. Radial Peak Barcode / Waveform Ring (0.723 <= u < 0.762)
   if (u < 0.762) {
     const numPulses = Math.max(1, data.barcodePulses.length)
     const pIdx = Math.min(numPulses - 1, Math.floor(angleFrac * numPulses))
@@ -309,7 +294,6 @@ export function hitTestPosterPoint(
     }
   }
 
-  // 5. Architectural Ruler & Dominant Rotation Crown (0.762 <= u < 0.824)
   if (u < 0.824) {
     const domIdx = bucket?.dominantTopIndex ?? -1
     const domEntity = domIdx >= 0 ? data.topEntities[domIdx] : null
@@ -339,7 +323,6 @@ export function hitTestPosterPoint(
     }
   }
 
-  // 6. 7-Ring Radial Contribution Dot Matrix (0.824 <= u < 0.988)
   if (u < 0.988) {
     const dotOuterFrac = DISC_RINGS.dotOuter
     const dotInnerFrac = DISC_RINGS.dotInner
@@ -395,7 +378,6 @@ export function hitTestPosterPoint(
     }
   }
 
-  // 7. Perimeter Calendar Axis (0.988 <= u <= 1.125)
   const bucketMins = bucket?.totalMinutes ?? 0
   return {
     zone: 'perimeter',
