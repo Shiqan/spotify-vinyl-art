@@ -7,6 +7,7 @@ import type {
   GroupingDimension,
   TimeScope,
 } from '~/utils/poster/aggregate'
+import type { LegendMode } from '~/utils/poster/layout'
 import { exportHighResPosterPng } from '~/utils/poster/renderVinylPoster'
 
 const props = defineProps<{
@@ -14,7 +15,7 @@ const props = defineProps<{
   posterData: AggregatedPosterData
   selectedScope: TimeScope
   selectedGrouping: GroupingDimension
-  showLegend: boolean
+  legendMode: LegendMode
   isParsing: boolean
   parseStatusMessage: string
   parseErrorMessage: string
@@ -23,7 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:selectedScope': [scope: TimeScope]
   'update:selectedGrouping': [grouping: GroupingDimension]
-  'update:showLegend': [show: boolean]
+  'update:legendMode': [mode: LegendMode]
   replaceFiles: [files: FileList | File[]]
   cancelParsing: []
   dismissError: []
@@ -57,7 +58,7 @@ const activeErrorMessage = computed(() => exportError.value || props.parseErrorM
 
 // Clear transient export errors whenever user adjusts poster parameters
 watch(
-  () => [props.selectedScope, props.selectedGrouping, props.showLegend, props.archive],
+  () => [props.selectedScope, props.selectedGrouping, props.legendMode, props.archive],
   () => {
     exportError.value = ''
   },
@@ -125,7 +126,7 @@ async function handleDownloadPng(): Promise<void> {
   isExporting.value = true
   exportError.value = ''
   try {
-    await exportHighResPosterPng(props.posterData, props.showLegend)
+    await exportHighResPosterPng(props.posterData, props.legendMode)
   } catch (err) {
     exportError.value =
       err instanceof Error ? err.message : 'Could not render 300-DPI PNG.'
@@ -313,27 +314,36 @@ function onStudioDrop(e: DragEvent): void {
           </div>
         </section>
 
-        <!-- 3. Poster Colophon Legend Toggle -->
+        <!-- 3. Poster Colophon / Annotated Legend Toggle -->
         <section class="ledger-section" aria-labelledby="legend-heading">
           <h2 id="legend-heading" class="ledger-label">Printed legend</h2>
-          <div class="segmented-toggle" role="group" aria-labelledby="legend-heading">
+          <div class="segmented-toggle segmented-toggle-3" role="group" aria-labelledby="legend-heading">
             <button
               type="button"
               class="segment-btn"
-              :class="{ 'is-active': !showLegend }"
-              :aria-pressed="!showLegend"
-              @click="emit('update:showLegend', false)"
+              :class="{ 'is-active': legendMode === 'minimal' }"
+              :aria-pressed="legendMode === 'minimal'"
+              @click="emit('update:legendMode', 'minimal')"
             >
               Minimal
             </button>
             <button
               type="button"
               class="segment-btn"
-              :class="{ 'is-active': showLegend }"
-              :aria-pressed="showLegend"
-              @click="emit('update:showLegend', true)"
+              :class="{ 'is-active': legendMode === 'colophon' }"
+              :aria-pressed="legendMode === 'colophon'"
+              @click="emit('update:legendMode', 'colophon')"
             >
               Colophon
+            </button>
+            <button
+              type="button"
+              class="segment-btn"
+              :class="{ 'is-active': legendMode === 'annotated' }"
+              :aria-pressed="legendMode === 'annotated'"
+              @click="emit('update:legendMode', 'annotated')"
+            >
+              Annotated
             </button>
           </div>
         </section>
@@ -534,7 +544,7 @@ function onStudioDrop(e: DragEvent): void {
       <div class="poster-frame-holder">
         <PosterCanvasStage
           :data="posterData"
-          :show-legend="showLegend"
+          :legend-mode="legendMode"
         />
         <p class="inspection-hint">
           Hover or tap any ring or groove on the record to inspect its meaning
@@ -767,6 +777,10 @@ function onStudioDrop(e: DragEvent): void {
   border-radius: 7px;
   padding: 2px;
   gap: 2px;
+}
+
+.segmented-toggle-3 {
+  grid-template-columns: 1fr 1fr 1fr;
 }
 
 .segment-btn {

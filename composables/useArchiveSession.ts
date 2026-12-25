@@ -17,6 +17,7 @@ import {
   type GroupingDimension,
   type TimeScope,
 } from '~/utils/poster/aggregate'
+import type { LegendMode } from '~/utils/poster/layout'
 import {
   clearArchiveCache,
   loadArchiveFromCache,
@@ -28,7 +29,7 @@ import type { WorkerParseRequest, WorkerParseResponse } from '~/workers/parseArc
 const activeArchive = shallowRef<NormalizedArchive | null>(null)
 const selectedScope = ref<TimeScope>(2026)
 const selectedGrouping = ref<GroupingDimension>('artists')
-const showLegend = ref<boolean>(false)
+const legendMode = ref<LegendMode>('minimal')
 
 const isParsing = ref<boolean>(false)
 const parseStatusMessage = ref<string>('')
@@ -209,7 +210,7 @@ export function useArchiveSession() {
     activeArchive,
     selectedScope,
     selectedGrouping,
-    showLegend,
+    legendMode,
     posterData,
     isParsing,
     parseStatusMessage,

@@ -15,6 +15,8 @@ import type { MusicHistoryAdapter, NormalizedArchive } from '../utils/adapters/t
 import { createDemoArchive } from '../utils/adapters/demo'
 import { aggregatePosterData, localCalendarDayDiff } from '../utils/poster/aggregate'
 import {
+  buildAnnotatedGaugeRows,
+  computeAnnotatedCallouts,
   computePerimeterElements,
   computePosterGeometry,
   computeSeamMicroLabels,
@@ -486,6 +488,12 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
     expect(radToFrac(fracToRad(0.75))).toBeCloseTo(0.75, 5)
     expect(radToFrac(-Math.PI / 2)).toBe(0)
     expect(computeSeamMicroLabels(geom.cx, geom.cy, geom.discRadius)).toHaveLength(4)
+
+    // Verify Annotated mode geometry, corner callouts, and hatched fingerprint gauges
+    const annGeom = computePosterGeometry(1200, 'poster', 'annotated')
+    expect(annGeom.discRadius).toBeLessThan(geom.discRadius)
+    expect(computeAnnotatedCallouts(annGeom.cx, annGeom.cy, annGeom.discRadius, 1200)).toHaveLength(4)
+    expect(buildAnnotatedGaugeRows(agg.fingerprintMetrics)).toHaveLength(4)
   })
 
   it('hit-tests all 7 concentric vinyl zones accurately and returns null outside the disc', () => {

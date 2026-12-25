@@ -9,7 +9,7 @@ const {
   activeArchive,
   selectedScope,
   selectedGrouping,
-  showLegend,
+  legendMode,
   posterData,
   isParsing,
   parseStatusMessage,
@@ -36,7 +36,7 @@ onMounted(() => {
         key="studio"
         v-model:selected-scope="selectedScope"
         v-model:selected-grouping="selectedGrouping"
-        v-model:show-legend="showLegend"
+        v-model:legend-mode="legendMode"
         :archive="activeArchive"
         :poster-data="posterData"
         :is-parsing="isParsing"

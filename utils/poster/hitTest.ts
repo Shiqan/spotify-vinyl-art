@@ -1,5 +1,12 @@
 import type { AggregatedPosterData } from './aggregate'
-import { DISC_RINGS, TOP_GROOVE_BANDS, computePosterGeometry, fracToRad, radToFrac } from './layout'
+import {
+  DISC_RINGS,
+  TOP_GROOVE_BANDS,
+  computePosterGeometry,
+  fracToRad,
+  radToFrac,
+  type LegendMode,
+} from './layout'
 import { getPosterPalette, getTopFiveInks } from './palette'
 
 export type PosterZoneId =
@@ -152,10 +159,10 @@ export function hitTestPosterPoint(
   viewX: number,
   viewY: number,
   data: AggregatedPosterData,
-  showLegend: boolean,
+  legend: boolean | LegendMode,
   viewBoxWidth = 1200,
 ): PosterHoverInspection | null {
-  const { cx, cy, discRadius: R } = computePosterGeometry(viewBoxWidth, 'poster', showLegend)
+  const { cx, cy, discRadius: R } = computePosterGeometry(viewBoxWidth, 'poster', legend)
   const palette = getPosterPalette(data.theme)
   const topFiveInks = getTopFiveInks(data.theme)
   const dx = viewX - cx

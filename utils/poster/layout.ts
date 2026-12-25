@@ -1,4 +1,6 @@
-import type { AggregatedPosterData, RankedEntity } from './aggregate'
+import type { AggregatedPosterData, FingerprintMetrics, RankedEntity } from './aggregate'
+
+export type LegendMode = 'minimal' | 'colophon' | 'annotated'
 
 export const POSTER_VIEWBOX = {
   width: 1200,
@@ -177,19 +179,23 @@ export function computeSeamMicroLabels(cx: number, cy: number, R: number): SeamM
 export function computePosterGeometry(
   width: number,
   mode: 'poster' | 'disc-only',
-  showLegend = false,
+  legend: boolean | LegendMode = false,
 ): PosterDiscGeometry {
+  const legendMode: LegendMode =
+    typeof legend === 'boolean' ? (legend ? 'colophon' : 'minimal') : legend
   const height = mode === 'poster' ? Math.round((width * 4) / 3) : width
   const cx = width / 2
   const cy =
     mode === 'poster'
-      ? showLegend
-        ? height * 0.502
-        : height * 0.526
+      ? legendMode === 'annotated'
+        ? height * 0.454
+        : legendMode === 'colophon'
+          ? height * 0.502
+          : height * 0.526
       : height / 2
   const discRadius =
     mode === 'poster'
-      ? width * (showLegend ? 0.376 : 0.392)
+      ? width * (legendMode === 'annotated' ? 0.336 : legendMode === 'colophon' ? 0.376 : 0.392)
       : width * 0.432
 
   return { width, height, cx, cy, discRadius }
@@ -352,4 +358,128 @@ export function formatColophonRows(topEntities: readonly RankedEntity[]): Format
   const row1 = topEntities.slice(0, 3).map((item) => formatOne(item, 24))
   const row2 = topEntities.slice(3, 5).map((item) => formatOne(item, 32))
   return [row1, row2].filter((r) => r.length > 0)
+}
+
+export interface AnnotatedCallout {
+  key: string
+  align: 'left' | 'right'
+  title: string
+  lines: [string, string]
+  anchorX: number
+  anchorY: number
+  elbowX: number
+  elbowY: number
+  textX: number
+  textY: number
+}
+
+/**
+ * Compute 4 minimal corner callout hints with hairline leaders for Annotated print mode.
+ */
+export function computeAnnotatedCallouts(
+  cx: number,
+  cy: number,
+  R: number,
+  posterWidth: number,
+): AnnotatedCallout[] {
+  const leftX = posterWidth * 0.068
+  const rightX = posterWidth * 0.932
+  const specs: {
+    key: string
+    align: 'left' | 'right'
+    angleDeg: number
+    radiusFrac: number
+    title: string
+    lines: [string, string]
+    dxOut: number
+    dyOut: number
+  }[] = [
+    {
+      key: 'cal',
+      align: 'left',
+      angleDeg: 226,
+      radiusFrac: 0.93,
+      title: '7-RING CALENDAR',
+      lines: ['dot size / minutes', 'color / top-5 leader'],
+      dxOut: -42,
+      dyOut: -36,
+    },
+    {
+      key: 'wave',
+      align: 'right',
+      angleDeg: 314,
+      radiusFrac: 0.76,
+      title: 'PEAK WAVEFORM',
+      lines: ['needles / volume', 'crown / period leader'],
+      dxOut: 46,
+      dyOut: -42,
+    },
+    {
+      key: 'grooves',
+      align: 'left',
+      angleDeg: 136,
+      radiusFrac: 0.62,
+      title: 'TOP-5 GROOVES',
+      lines: ['width / rotation', 'diamond / first play'],
+      dxOut: -46,
+      dyOut: 38,
+    },
+    {
+      key: 'disc',
+      align: 'right',
+      angleDeg: 44,
+      radiusFrac: 0.36,
+      title: 'DISCOVERY BAND',
+      lines: ['stipple / long-tail', 'hatches / era shift'],
+      dxOut: 58,
+      dyOut: 44,
+    },
+  ]
+
+  return specs.map((s) => {
+    const rad = (s.angleDeg * Math.PI) / 180
+    const anchorX = cx + Math.cos(rad) * R * s.radiusFrac
+    const anchorY = cy + Math.sin(rad) * R * s.radiusFrac
+    const scale = posterWidth / 1200
+    const elbowX = s.align === 'left' ? Math.max(leftX + 125 * scale, anchorX + s.dxOut * scale) : Math.min(rightX - 125 * scale, anchorX + s.dxOut * scale)
+    const elbowY = anchorY + s.dyOut * scale
+    const textX = s.align === 'left' ? leftX : rightX
+    return {
+      key: s.key,
+      align: s.align,
+      title: s.title,
+      lines: s.lines,
+      anchorX,
+      anchorY,
+      elbowX,
+      elbowY,
+      textX,
+      textY: elbowY,
+    }
+  })
+}
+
+export interface AnnotatedGaugeRow {
+  key: string
+  label: string
+  value: number
+  activeHatches: number
+  totalHatches: number
+  pctLabel: string
+}
+
+export function buildAnnotatedGaugeRows(metrics: FingerprintMetrics): AnnotatedGaugeRow[] {
+  const totalHatches = 18
+  const items: { key: string; label: string; value: number }[] = [
+    { key: 'loyalty', label: 'replay loyalty', value: metrics.replayLoyalty },
+    { key: 'discovery', label: 'discovery breadth', value: metrics.discoveryBreadth },
+    { key: 'completion', label: 'track completion', value: metrics.trackCompletion },
+    { key: 'nocturnal', label: 'night listening', value: metrics.nocturnalShare },
+  ]
+  return items.map((item) => ({
+    ...item,
+    activeHatches: Math.max(1, Math.round(item.value * totalHatches)),
+    totalHatches,
+    pctLabel: `${Math.round(item.value * 100)}%`,
+  }))
 }

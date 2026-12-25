@@ -3,11 +3,14 @@ import {
   DISC_RINGS,
   POSTER_LAYOUT,
   TOP_GROOVE_BANDS,
+  buildAnnotatedGaugeRows,
+  computeAnnotatedCallouts,
   computePerimeterElements,
   computePosterGeometry,
   computeSeamMicroLabels,
   formatColophonRows,
   fracToRad,
+  type LegendMode,
   type PosterDiscGeometry,
 } from './layout'
 import {
@@ -29,6 +32,8 @@ export interface RenderPosterOptions {
   theme?: PosterTheme
   /** Show the discreet archival colophon legend beneath the footer */
   showLegend?: boolean
+  /** Explicit legend mode ('minimal' | 'colophon' | 'annotated'); overrides `showLegend` when set */
+  legendMode?: LegendMode
   /** Render subtle ~3% archival paper fiber grain */
   paperGrain?: boolean
   /**
@@ -145,10 +150,12 @@ export function renderVinylArtwork(
 ): void {
   const theme: PosterTheme = options.theme ?? data.theme ?? 'light'
   const palette = getPosterPalette(theme)
+  const legendMode: LegendMode =
+    options.legendMode ?? (options.showLegend ? 'colophon' : 'minimal')
   const { width, height, cx, cy, discRadius } = computePosterGeometry(
     options.width,
     options.mode,
-    Boolean(options.showLegend),
+    legendMode,
   )
   const unit = width / 1200
   const hairline = Math.max(0.75, 0.9 * unit)
@@ -189,10 +196,12 @@ export function renderVinylArtwork(
       palette,
       data,
       cx,
+      cy,
+      discRadius,
       width,
       height,
       unit,
-      Boolean(options.showLegend),
+      legendMode,
     )
   }
 
@@ -819,10 +828,12 @@ function drawPosterHeaderAndFooter(
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   cx: number,
+  cy: number,
+  R: number,
   width: number,
   height: number,
   unit: number,
-  showLegend: boolean,
+  legendMode: LegendMode,
 ): void {
   const maxTextSpan = width * 0.84
 
@@ -842,9 +853,12 @@ function drawPosterHeaderAndFooter(
   const footerFontPx = Math.round(POSTER_LAYOUT.footerFontPx * unit)
   ctx.fillStyle = palette.inkPrimary
   ctx.font = `400 ${footerFontPx}px "Source Serif 4", Georgia, serif`
-  const footerY = showLegend
-    ? height * POSTER_LAYOUT.footerYWithLegendFrac
-    : height * POSTER_LAYOUT.footerYMinimalFrac
+  const footerY =
+    legendMode === 'annotated'
+      ? height * 0.774
+      : legendMode === 'colophon'
+        ? height * POSTER_LAYOUT.footerYWithLegendFrac
+        : height * POSTER_LAYOUT.footerYMinimalFrac
   drawTrackedText(
     ctx,
     data.footerSubtitle.toUpperCase(),
@@ -854,9 +868,144 @@ function drawPosterHeaderAndFooter(
     maxTextSpan,
   )
 
-  if (showLegend && data.topEntities.length > 0) {
+  if (legendMode === 'colophon' && data.topEntities.length > 0) {
     drawArchivalLegend(ctx, palette, data, cx, height * POSTER_LAYOUT.legendTopYFrac, width, unit)
+  } else if (legendMode === 'annotated') {
+    drawAnnotatedPrintExtras(ctx, palette, data, cx, cy, R, width, height, unit)
   }
+}
+
+function drawAnnotatedPrintExtras(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  width: number,
+  height: number,
+  unit: number,
+): void {
+  ctx.save()
+
+  // 1. 4-corner minimal hairline callout hints
+  const callouts = computeAnnotatedCallouts(cx, cy, R, width)
+  const titlePx = Math.round(11.5 * unit)
+  const linePx = Math.round(11 * unit)
+  for (const c of callouts) {
+    ctx.beginPath()
+    ctx.moveTo(c.anchorX, c.anchorY)
+    ctx.lineTo(c.elbowX, c.elbowY)
+    ctx.lineTo(c.textX, c.elbowY)
+    ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.45)
+    ctx.lineWidth = Math.max(0.75, 0.85 * unit)
+    ctx.stroke()
+
+    ctx.textAlign = c.align
+    ctx.textBaseline = 'alphabetic'
+    ctx.font = `500 ${titlePx}px "Source Serif 4", Georgia, serif`
+    ctx.fillStyle = palette.inkPrimary
+    ctx.fillText(c.title, c.textX, c.textY - 6 * unit)
+
+    ctx.font = `400 ${linePx}px "Source Serif 4", Georgia, serif`
+    ctx.fillStyle = palette.inkMuted
+    ctx.fillText(c.lines[0], c.textX, c.textY + 13 * unit)
+    ctx.fillText(c.lines[1], c.textX, c.textY + 28 * unit)
+  }
+
+  // 2. Hatched horizontal divider above lower editorial block
+  const divY = height * 0.798
+  const xStart = width * 0.085
+  const xEnd = width * 0.915
+  const hatchStep = 9 * unit
+  ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.38)
+  ctx.lineWidth = Math.max(0.75, 0.85 * unit)
+  for (let hx = xStart; hx <= xEnd; hx += hatchStep) {
+    ctx.beginPath()
+    ctx.moveTo(hx, divY + 4 * unit)
+    ctx.lineTo(hx + 4 * unit, divY - 4 * unit)
+    ctx.stroke()
+  }
+
+  // 3. Left column: 4 hatched fingerprint gauges
+  const gauges = buildAnnotatedGaugeRows(data.fingerprintMetrics)
+  const gaugeLeftX = width * 0.085
+  const gaugeBarX = width * 0.255
+  const gaugeStepX = 7.5 * unit
+  const gaugeStartY = height * 0.824
+  const gaugeRowH = 23 * unit
+
+  ctx.textBaseline = 'middle'
+  gauges.forEach((g, idx) => {
+    const gy = gaugeStartY + idx * gaugeRowH
+    ctx.textAlign = 'left'
+    ctx.font = `400 ${Math.round(12.5 * unit)}px "Source Serif 4", Georgia, serif`
+    ctx.fillStyle = palette.inkPrimary
+    ctx.fillText(g.label, gaugeLeftX, gy)
+
+    for (let h = 0; h < g.totalHatches; h++) {
+      const hx = gaugeBarX + h * gaugeStepX
+      const active = h < g.activeHatches
+      ctx.beginPath()
+      ctx.moveTo(hx, gy + 5 * unit)
+      ctx.lineTo(hx + 3.8 * unit, gy - 5 * unit)
+      ctx.strokeStyle = active
+        ? hexToRgba(palette.terracotta, 0.45 + 0.5 * (h / g.totalHatches))
+        : hexToRgba(palette.borderHairline, 0.6)
+      ctx.lineWidth = Math.max(1, 1.35 * unit)
+      ctx.stroke()
+    }
+
+    ctx.font = `400 ${Math.round(11.5 * unit)}px "Source Serif 4", Georgia, serif`
+    ctx.fillStyle = palette.inkMuted
+    ctx.fillText(g.pctLabel, gaugeBarX + g.totalHatches * gaugeStepX + 8 * unit, gy)
+  })
+
+  // 4. Right column: 1px weekly/bucket volume sparkline with peak callout
+  const sparkLeft = width * 0.56
+  const sparkRight = width * 0.915
+  const sparkTop = height * 0.822
+  const sparkBottom = height * 0.888
+  const sparkW = sparkRight - sparkLeft
+  const sparkH = sparkBottom - sparkTop
+
+  ctx.beginPath()
+  ctx.moveTo(sparkLeft, sparkBottom)
+  ctx.lineTo(sparkRight, sparkBottom)
+  ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.85)
+  ctx.lineWidth = Math.max(0.75, 0.9 * unit)
+  ctx.stroke()
+
+  const pts = data.fingerprintMetrics.volumeSparkline
+  if (pts.length >= 2) {
+    ctx.beginPath()
+    for (let i = 0; i < pts.length; i++) {
+      const px = sparkLeft + (i / (pts.length - 1)) * sparkW
+      const py = sparkBottom - pts[i]! * sparkH
+      if (i === 0) ctx.moveTo(px, py)
+      else ctx.lineTo(px, py)
+    }
+    ctx.strokeStyle = palette.terracotta
+    ctx.lineWidth = Math.max(1, 1.3 * unit)
+    ctx.stroke()
+  }
+
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.font = `400 ${Math.round(11 * unit)}px "Source Serif 4", Georgia, serif`
+  ctx.fillStyle = palette.inkMuted
+  ctx.fillText(
+    `PEAK VOLUME · ${data.fingerprintMetrics.peakBucketLabel} (${data.fingerprintMetrics.peakBucketMinutes.toLocaleString('en-US')}m)`,
+    sparkLeft,
+    sparkTop - 8 * unit,
+  )
+
+  // 5. Compact bottom colophon
+  if (data.topEntities.length > 0) {
+    drawArchivalLegend(ctx, palette, data, cx, height * 0.922, width, unit)
+  }
+
+  ctx.restore()
 }
 
 function drawArchivalLegend(
@@ -931,7 +1080,7 @@ function drawArchivalLegend(
  */
 export async function exportHighResPosterPng(
   data: AggregatedPosterData,
-  showLegend: boolean,
+  legend: boolean | LegendMode,
 ): Promise<void> {
   if (typeof document === 'undefined') return
 
@@ -946,11 +1095,14 @@ export async function exportHighResPosterPng(
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Could not initialize 300-DPI export canvas.')
 
+  const legendMode: LegendMode =
+    typeof legend === 'boolean' ? (legend ? 'colophon' : 'minimal') : legend
+
   renderVinylArtwork(ctx, data, {
     width: PRINT_EXPORT_WIDTH,
     mode: 'poster',
     theme: data.theme,
-    showLegend,
+    legendMode,
     paperGrain: true,
   })
 
