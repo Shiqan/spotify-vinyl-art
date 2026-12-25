@@ -23,6 +23,8 @@ interface SpotifyExtendedRecord {
   spotify_episode_uri?: unknown
   audiobook_title?: unknown
   audiobook_uri?: unknown
+  skipped?: unknown
+  reason_end?: unknown
 }
 
 interface SpotifyBasicRecord {
@@ -241,12 +243,21 @@ export const spotifyAdapter: MusicHistoryAdapter = {
               : ''
           const albumName = albumRaw.length > 0 ? albumRaw : null
 
+          const hasSkipSignal =
+            typeof item.skipped === 'boolean' || typeof item.reason_end === 'string'
+          const skipped = hasSkipSignal
+            ? item.skipped === true ||
+              item.reason_end === 'fwdbtn' ||
+              item.reason_end === 'backbtn'
+            : undefined
+
           plays.push({
             ts,
             msPlayed,
             artistName,
             trackName,
             albumName,
+            ...(skipped !== undefined ? { skipped } : {}),
           })
         } else if (isBasicRecord(item)) {
           recognizedAnySpotifySchema = true

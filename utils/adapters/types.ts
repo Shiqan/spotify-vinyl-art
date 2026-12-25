@@ -9,6 +9,8 @@ export interface NormalizedPlay {
   trackName: string
   /** Album title, or null if the source export omits album metadata */
   albumName: string | null
+  /** Optional skip indicator derived from Spotify Extended Streaming History (`skipped` / `reason_end`) */
+  skipped?: boolean
 }
 
 export interface ArchiveImportStats {

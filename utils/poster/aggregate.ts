@@ -75,6 +75,23 @@ export interface PerimeterMarker {
   labelAngleFrac?: number
 }
 
+export interface FingerprintMetrics {
+  /** Top-5 share of total listening minutes (0..1) */
+  replayLoyalty: number
+  /** Non-Top-5 & artist variety breadth ratio (0..1) */
+  discoveryBreadth: number
+  /** Full-listen completion ratio (0..1) */
+  trackCompletion: number
+  /** Share of plays during evening/night hours 20:00–04:59 local time (0..1) */
+  nocturnalShare: number
+  /** Normalized [0..1] bucket volume series for the macro sparkline */
+  volumeSparkline: number[]
+  /** Peak bucket minutes for the sparkline callout */
+  peakBucketMinutes: number
+  /** Peak bucket date label for the sparkline callout */
+  peakBucketLabel: string
+}
+
 export interface AggregatedPosterData {
   theme: PosterTheme
   scope: TimeScope
@@ -99,6 +116,8 @@ export interface AggregatedPosterData {
   eraTransitionFracs: number[]
   /** First-ever play angle within the scoped period for each Top-5 entity */
   topEntityDebuts: { rankIdx: number; angleFrac: number; colorHex: string }[]
+  /** Local listening fingerprint gauges & macro sparkline for annotated prints */
+  fingerprintMetrics: FingerprintMetrics
 }
 
 const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
@@ -198,9 +217,22 @@ export function aggregatePosterData(
     { label: string; sublabel: string | null; ms: number; count: number }
   >()
 
+  let skipSignalTotal = 0
+  let skippedCount = 0
+  let longListenCount = 0
+  let nocturnalCount = 0
+
   for (let i = 0; i < scopedPlays.length; i++) {
     const p = scopedPlays[i]!
     const d = new Date(p.ts)
+    const hour = d.getHours()
+    if (hour >= 20 || hour < 5) nocturnalCount++
+    if (p.skipped !== undefined) {
+      skipSignalTotal++
+      if (p.skipped) skippedCount++
+    }
+    if (p.msPlayed >= 120_000) longListenCount++
+
     yearsSet.add(d.getFullYear())
     artistSet.add(p.artistName.toLowerCase())
     totalMs += p.msPlayed
@@ -633,6 +665,55 @@ export function aggregatePosterData(
     })
     .filter((d): d is { rankIdx: number; angleFrac: number; colorHex: string } => d !== null)
 
+  // Compute local listening fingerprint metrics & weekly/bucket volume sparkline
+  const top5Share = topEntities.reduce((acc, e) => acc + e.share, 0)
+  const replayLoyalty = Math.max(0, Math.min(1, top5Share))
+  const nonTop5Share = Math.max(0, 1 - replayLoyalty)
+  const artistDiversity =
+    scopedPlays.length > 0
+      ? Math.min(1, artistSet.size / Math.max(12, scopedPlays.length * 0.1))
+      : 0
+  const discoveryBreadth = Math.max(
+    0,
+    Math.min(1, nonTop5Share * 0.7 + artistDiversity * 0.3),
+  )
+  const trackCompletion =
+    scopedPlays.length === 0
+      ? 0
+      : skipSignalTotal >= scopedPlays.length * 0.2
+        ? Math.max(0, Math.min(1, 1 - skippedCount / skipSignalTotal))
+        : Math.max(0, Math.min(1, longListenCount / scopedPlays.length))
+  const nocturnalShare =
+    scopedPlays.length > 0 ? Math.max(0, Math.min(1, nocturnalCount / scopedPlays.length)) : 0
+
+  let peakBucketMinutes = 0
+  let peakBucketIdx = 0
+  for (let i = 0; i < buckets.length; i++) {
+    if (buckets[i]!.totalMinutes > peakBucketMinutes) {
+      peakBucketMinutes = buckets[i]!.totalMinutes
+      peakBucketIdx = i
+    }
+  }
+  const volumeSparkline = buckets.map((b) =>
+    peakBucketMinutes > 0 ? b.totalMinutes / peakBucketMinutes : 0,
+  )
+  let peakBucketLabel = ''
+  if (buckets.length > 0) {
+    if (resolution === 'monthly') {
+      const yr = firstYear + Math.floor(peakBucketIdx / 12)
+      const mo = peakBucketIdx % 12
+      peakBucketLabel = `${MONTH_NAMES[mo]} ${yr}`
+    } else {
+      const daysPerCol = resolution === 'biweekly' ? 14 : 7
+      const peakDate = new Date(
+        alignedStartMonday.getFullYear(),
+        alignedStartMonday.getMonth(),
+        alignedStartMonday.getDate() + peakBucketIdx * daysPerCol,
+      )
+      peakBucketLabel = `${MONTH_NAMES[peakDate.getMonth()]} ${peakDate.getDate()}`
+    }
+  }
+
   return {
     theme,
     scope,
@@ -655,5 +736,14 @@ export function aggregatePosterData(
     perimeterMarkers,
     eraTransitionFracs,
     topEntityDebuts,
+    fingerprintMetrics: {
+      replayLoyalty,
+      discoveryBreadth,
+      trackCompletion,
+      nocturnalShare,
+      volumeSparkline,
+      peakBucketMinutes,
+      peakBucketLabel,
+    },
   }
 }

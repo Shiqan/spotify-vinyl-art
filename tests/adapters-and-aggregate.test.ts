@@ -379,6 +379,10 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
     expect(Array.isArray(single.eraTransitionFracs)).toBe(true)
     expect(single.dotMatrix.filter((c) => c.isPeakDay)).toHaveLength(3)
     expect(single.topEntityDebuts).toHaveLength(5)
+    expect(single.fingerprintMetrics.replayLoyalty).toBeGreaterThan(0)
+    expect(single.fingerprintMetrics.replayLoyalty).toBeLessThanOrEqual(1)
+    expect(single.fingerprintMetrics.volumeSparkline).toHaveLength(single.numColumns)
+    expect(single.fingerprintMetrics.peakBucketMinutes).toBeGreaterThan(0)
   })
 
   it('adapts multi-year resolution to biweekly (4–6 yrs) and monthly (7+ yrs), and thins 17+ yr labels', () => {
