@@ -4,9 +4,14 @@ import {
   getRegisteredAdapters,
   parseFilesWithAdapters,
 } from '~/utils/adapters/registry'
-import { AdapterParseError, type NormalizedArchive } from '~/utils/adapters/types'
+import {
+  AdapterParseError,
+  DEFAULT_EXPECTED_FORMAT_HINT,
+  type NormalizedArchive,
+} from '~/utils/adapters/types'
 import {
   DEFAULT_FILE_READ_TIMEOUT_MS,
+  filterAcceptedFiles,
   validateCandidateFiles,
   withParseTimeout,
 } from '~/utils/adapters/uploadGuard'
@@ -130,10 +135,7 @@ export function useArchiveSession() {
         acceptedExts,
       )
 
-      const matchingFiles = files.filter((f) => {
-        const lower = f.name.toLowerCase()
-        return acceptedExts.some((ext) => lower.endsWith(ext.toLowerCase())) && f.size > 0
-      })
+      const matchingFiles = filterAcceptedFiles(files, acceptedExts).filter((f) => f.size > 0)
 
       parseStatusMessage.value = 'Reading archive locally…'
 
@@ -173,7 +175,7 @@ export function useArchiveSession() {
       parseErrorMessage.value =
         err instanceof Error && err.message
           ? err.message
-          : 'Expected Streaming_History_Audio_*.json or your Spotify ZIP.'
+          : DEFAULT_EXPECTED_FORMAT_HINT
     } finally {
       if (generation === activeParseGeneration) {
         isParsing.value = false

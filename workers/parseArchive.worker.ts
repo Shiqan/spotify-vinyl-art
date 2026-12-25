@@ -1,8 +1,9 @@
 import { parseFilesWithAdapters } from '../utils/adapters/registry'
-import type {
-  AdapterInputFile,
-  AdapterParseProgress,
-  NormalizedArchive,
+import {
+  DEFAULT_EXPECTED_FORMAT_HINT,
+  type AdapterInputFile,
+  type AdapterParseProgress,
+  type NormalizedArchive,
 } from '../utils/adapters/types'
 
 export interface WorkerParseRequest {
@@ -36,7 +37,7 @@ self.onmessage = async (event: MessageEvent<WorkerParseRequest>) => {
     const message =
       err instanceof Error
         ? err.message
-        : 'Expected Streaming_History_Audio_*.json or your Spotify ZIP.'
+        : DEFAULT_EXPECTED_FORMAT_HINT
     const fail: WorkerParseResponse = { type: 'error', message }
     self.postMessage(fail)
   }

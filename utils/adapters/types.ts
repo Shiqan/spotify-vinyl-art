@@ -52,6 +52,10 @@ export interface AdapterParseProgress {
 
 export type AdapterProgressCallback = (progress: AdapterParseProgress) => void
 
+/** Default format hint shown when uploaded files do not match a supported music history export */
+export const DEFAULT_EXPECTED_FORMAT_HINT =
+  'Expected Streaming_History_Audio_*.json or your Spotify ZIP.'
+
 export class AdapterParseError extends Error {
   constructor(message: string) {
     super(message)

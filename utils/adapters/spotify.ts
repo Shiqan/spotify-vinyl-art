@@ -1,6 +1,7 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import {
   AdapterParseError,
+  DEFAULT_EXPECTED_FORMAT_HINT,
   type AdapterInputFile,
   type AdapterProgressCallback,
   type MusicHistoryAdapter,
@@ -156,7 +157,7 @@ export const spotifyAdapter: MusicHistoryAdapter = {
   id: 'spotify',
   name: 'Spotify',
   acceptedExtensions: ['.zip', '.json'],
-  expectedFormatHint: 'Expected Streaming_History_Audio_*.json or your Spotify ZIP.',
+  expectedFormatHint: DEFAULT_EXPECTED_FORMAT_HINT,
 
   canHandle(files) {
     if (files.length === 0) return false
@@ -368,7 +369,7 @@ export const spotifyAdapter: MusicHistoryAdapter = {
     const sourceLabel =
       files.length === 1
         ? files[0]!.name
-        : `Spotify Archive (${jsonFileCount} history files)`
+        : `Spotify Archive (${jsonFileCount} history ${jsonFileCount === 1 ? 'file' : 'files'})`
 
     return {
       id: `spotify-${Date.now()}`,

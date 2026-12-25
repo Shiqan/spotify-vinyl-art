@@ -1,4 +1,4 @@
-import { AdapterParseError } from './types'
+import { AdapterParseError, DEFAULT_EXPECTED_FORMAT_HINT } from './types'
 
 /** Maximum combined raw file size accepted in a single browser drop (500 MB) */
 export const MAX_UPLOAD_TOTAL_BYTES = 500 * 1024 * 1024
@@ -21,6 +21,21 @@ export interface CandidateFileMeta {
 }
 
 /**
+ * Filter file-like items by case-insensitive suffix match against accepted extensions.
+ */
+export function filterAcceptedFiles<T extends { name: string }>(
+  files: readonly T[],
+  acceptedExtensions: readonly string[],
+): T[] {
+  if (files.length === 0 || acceptedExtensions.length === 0) return []
+  const normalizedExts = acceptedExtensions.map((ext) => ext.toLowerCase())
+  return files.filter((file) => {
+    const lower = file.name.toLowerCase()
+    return normalizedExts.some((ext) => lower.endsWith(ext))
+  })
+}
+
+/**
  * Validate file extensions, empty/folder drops, and memory bounds before allocating ArrayBuffers.
  */
 export function validateCandidateFiles(
@@ -29,11 +44,7 @@ export function validateCandidateFiles(
 ): void {
   if (files.length === 0) return
 
-  const normalizedExts = acceptedExtensions.map((ext) => ext.toLowerCase())
-  const matchingFiles = files.filter((file) => {
-    const lower = file.name.toLowerCase()
-    return normalizedExts.some((ext) => lower.endsWith(ext))
-  })
+  const matchingFiles = filterAcceptedFiles(files, acceptedExtensions)
 
   if (matchingFiles.length === 0) {
     const sample = files[0]!.name || 'selected item'
@@ -44,7 +55,7 @@ export function validateCandidateFiles(
       )
     }
     throw new AdapterParseError(
-      `Unsupported file “${sample}”. Expected Streaming_History_Audio_*.json or your Spotify ZIP.`,
+      `Unsupported file “${sample}”. ${DEFAULT_EXPECTED_FORMAT_HINT}`,
     )
   }
 

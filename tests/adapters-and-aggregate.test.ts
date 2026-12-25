@@ -39,6 +39,7 @@ import {
 } from '../utils/poster/palette'
 import {
   MAX_UPLOAD_TOTAL_BYTES,
+  filterAcceptedFiles,
   validateCandidateFiles,
   withParseTimeout,
 } from '../utils/adapters/uploadGuard'
@@ -239,9 +240,57 @@ describe('Spotify Adapter', () => {
       ]),
     ).rejects.toThrow(/corrupted or truncated/i)
   })
+
+  it('uses singular and plural history file labels in sourceLabel for multi-file drops', async () => {
+    const validRecord = [
+      {
+        ts: '2026-03-14T18:30:00Z',
+        ms_played: 245_000,
+        master_metadata_track_name: 'Weird Fishes/Arpeggi',
+        master_metadata_album_artist_name: 'Radiohead',
+        master_metadata_album_album_name: 'In Rainbows',
+      },
+    ]
+    const videoRecord = [{ ts: '2026-03-14T19:00:00Z', ms_played: 500_000 }]
+
+    const singularArchive = await spotifyAdapter.parse([
+      { name: 'Streaming_History_Audio_2026_0.json', data: strToU8(JSON.stringify(validRecord)) },
+      { name: 'Streaming_History_Video_2026.json', data: strToU8(JSON.stringify(videoRecord)) },
+    ])
+    expect(singularArchive.sourceLabel).toBe('Spotify Archive (1 history file)')
+
+    const pluralArchive = await spotifyAdapter.parse([
+      { name: 'Streaming_History_Audio_2026_0.json', data: strToU8(JSON.stringify(validRecord)) },
+      {
+        name: 'Streaming_History_Audio_2026_1.json',
+        data: strToU8(
+          JSON.stringify([
+            {
+              ...validRecord[0],
+              ts: '2026-03-15T18:30:00Z',
+            },
+          ]),
+        ),
+      },
+    ])
+    expect(pluralArchive.sourceLabel).toBe('Spotify Archive (2 history files)')
+  })
 })
 
 describe('Upload Guards & Timeout Watchdog', () => {
+  it('filters accepted files by case-insensitive suffix match', () => {
+    const candidates = [
+      { name: 'Streaming_History_Audio_0.JSON', size: 10 },
+      { name: 'spotify_data.Zip', size: 20 },
+      { name: 'notes.txt', size: 5 },
+    ]
+    expect(filterAcceptedFiles(candidates, ['.zip', '.json'])).toEqual([
+      { name: 'Streaming_History_Audio_0.JSON', size: 10 },
+      { name: 'spotify_data.Zip', size: 20 },
+    ])
+    expect(filterAcceptedFiles(candidates, [])).toEqual([])
+  })
+
   it('rejects unsupported extensions, dropped folders, empty files, and >500 MB uploads', () => {
     expect(() =>
       validateCandidateFiles([{ name: 'receipt.pdf', size: 1024 }], ['.zip', '.json']),

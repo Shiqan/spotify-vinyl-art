@@ -1,6 +1,7 @@
 import { spotifyAdapter } from './spotify'
 import {
   AdapterParseError,
+  DEFAULT_EXPECTED_FORMAT_HINT,
   type AdapterInputFile,
   type AdapterProgressCallback,
   type MusicHistoryAdapter,
@@ -51,12 +52,12 @@ export async function parseFilesWithAdapters(
   onProgress?: AdapterProgressCallback,
 ): Promise<NormalizedArchive> {
   if (files.length === 0) {
-    throw new AdapterParseError('Expected Streaming_History_Audio_*.json or your Spotify ZIP.')
+    throw new AdapterParseError(DEFAULT_EXPECTED_FORMAT_HINT)
   }
 
   const matching = registeredAdapters.filter((adapter) => adapter.canHandle(files))
   if (matching.length === 0) {
-    throw new AdapterParseError('Expected Streaming_History_Audio_*.json or your Spotify ZIP.')
+    throw new AdapterParseError(DEFAULT_EXPECTED_FORMAT_HINT)
   }
 
   let lastError: unknown = null
@@ -71,5 +72,5 @@ export async function parseFilesWithAdapters(
   if (lastError instanceof AdapterParseError) {
     throw lastError
   }
-  throw new AdapterParseError('Expected Streaming_History_Audio_*.json or your Spotify ZIP.')
+  throw new AdapterParseError(DEFAULT_EXPECTED_FORMAT_HINT)
 }
