@@ -725,6 +725,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-hairline);
   overflow: hidden;
   user-select: none;
+  touch-action: pan-y pinch-zoom;
   cursor: default;
   transition:
     background-color 0.22s var(--ease-out-expo),
@@ -951,13 +952,22 @@ onBeforeUnmount(() => {
 
 @media (max-width: 640px) {
   .poster-loupe-card {
-    left: 10px !important;
-    right: 10px !important;
-    bottom: 10px !important;
+    position: relative;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
     top: auto !important;
-    width: auto;
-    padding: 11px 13px;
+    width: 100%;
+    margin-top: 10px;
+    padding: 12px 14px;
     transform: none !important;
+    pointer-events: auto;
+  }
+
+  .loupe-close-btn {
+    width: 36px;
+    height: 36px;
+    margin: -6px -6px -6px 0;
   }
 }
 </style>
