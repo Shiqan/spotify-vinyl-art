@@ -1,5 +1,6 @@
 import type { AggregatedPosterData } from './aggregate'
 import { triggerBlobDownload } from './download'
+import { loadPosterFontAssets } from './fonts'
 import {
   DISC_RINGS,
   POSTER_FORMATS,
@@ -8,6 +9,7 @@ import {
   buildAnnotatedGaugeRows,
   buildPosterExportFilename,
   computeAnnotatedCallouts,
+  computeColophonLayout,
   computeDotMatrixMetrics,
   computeEraTransitionHatchLines,
   computeGrooveRuns,
@@ -16,7 +18,6 @@ import {
   computePosterLayout,
   computeSeamMicroLabels,
   deterministicHash,
-  formatColophonRows,
   fracToRad,
   type LegendMode,
   type PosterComputedLayout,
@@ -30,8 +31,17 @@ import {
   type PosterColorPalette,
   type PosterTheme,
 } from './palette'
+import type {
+  ExportPngWorkerRequest,
+  ExportPngWorkerResponse,
+  WorkerFontPayload,
+} from '../../workers/exportPosterPng.worker'
 
 export { computePosterGeometry, type PosterDiscGeometry }
+
+export type PosterCanvasContext =
+  | CanvasRenderingContext2D
+  | OffscreenCanvasRenderingContext2D
 
 export interface RenderPosterOptions {
   /** Target pixel width (height is derived from format aspect ratio, e.g. 3600 -> 4800 for 3:4) */
@@ -65,21 +75,35 @@ export interface RenderPosterOptions {
 export const PRINT_EXPORT_WIDTH = 3600
 export const PRINT_EXPORT_HEIGHT = 4800
 
-const cachedGrainTiles: Record<PosterTheme, HTMLCanvasElement | null> = {
+const cachedGrainTiles: Record<PosterTheme, HTMLCanvasElement | OffscreenCanvas | null> = {
   light: null,
   dark: null,
 }
 
+function createScratchTileCanvas(
+  width: number,
+  height: number,
+): HTMLCanvasElement | OffscreenCanvas | null {
+  if (typeof document !== 'undefined') {
+    const tile = document.createElement('canvas')
+    tile.width = width
+    tile.height = height
+    return tile
+  }
+  if (typeof OffscreenCanvas !== 'undefined') {
+    return new OffscreenCanvas(width, height)
+  }
+  return null
+}
+
 function getPaperGrainPattern(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   theme: PosterTheme,
 ): CanvasPattern | null {
-  if (typeof document === 'undefined') return null
   if (!cachedGrainTiles[theme]) {
-    const tile = document.createElement('canvas')
-    tile.width = 240
-    tile.height = 240
-    const tctx = tile.getContext('2d')
+    const tile = createScratchTileCanvas(240, 240)
+    if (!tile) return null
+    const tctx = tile.getContext('2d') as PosterCanvasContext | null
     if (tctx) {
       const img = tctx.createImageData(tile.width, tile.height)
       const rng = deterministicHash(theme === 'dark' ? 739182 : 918273)
@@ -106,7 +130,7 @@ function getPaperGrainPattern(
 }
 
 function drawTrackedText(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   text: string,
   centerX: number,
   baselineY: number,
@@ -150,7 +174,7 @@ function drawTrackedText(
  * onto an HTML5 Canvas at any target width (from screen DPI up to 3600x4800 300-DPI print).
  */
 export function renderVinylArtwork(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   data: AggregatedPosterData,
   options: RenderPosterOptions,
 ): void {
@@ -203,7 +227,7 @@ export function renderVinylArtwork(
 }
 
 function drawPaperBackground(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   theme: PosterTheme,
   layout: PosterComputedLayout,
@@ -232,7 +256,7 @@ function drawPaperBackground(
 }
 
 function drawSpindleCore(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   cx: number,
   cy: number,
@@ -277,7 +301,7 @@ function drawSpindleCore(
 }
 
 function drawStippledDiscoveryBand(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   cx: number,
@@ -365,7 +389,7 @@ function drawStippledDiscoveryBand(
 }
 
 function drawTopEntityGrooves(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   cx: number,
@@ -457,7 +481,7 @@ function drawTopEntityGrooves(
 }
 
 function drawPeakBarcodeRing(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   cx: number,
@@ -512,7 +536,7 @@ function drawPeakBarcodeRing(
 }
 
 function drawRulerAndCrown(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   cx: number,
@@ -587,7 +611,7 @@ function drawRulerAndCrown(
 }
 
 function drawDebutDiamonds(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   cx: number,
@@ -627,7 +651,7 @@ function drawDebutDiamonds(
 }
 
 function drawEraTransitionHatches(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   cx: number,
@@ -656,7 +680,7 @@ function drawEraTransitionHatches(
 }
 
 function drawContributionDotMatrix(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   cx: number,
@@ -733,7 +757,7 @@ function drawContributionDotMatrix(
 }
 
 function drawPerimeterCalendar(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   cx: number,
@@ -792,7 +816,7 @@ function drawPerimeterCalendar(
 }
 
 function drawPosterHeaderAndFooter(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   layout: PosterComputedLayout,
@@ -831,7 +855,7 @@ function drawPosterHeaderAndFooter(
 }
 
 function drawAnnotatedPrintExtras(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   layout: PosterComputedLayout,
@@ -944,12 +968,12 @@ function drawAnnotatedPrintExtras(
 }
 
 function drawArchivalLegend(
-  ctx: CanvasRenderingContext2D,
+  ctx: PosterCanvasContext,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
   layout: PosterComputedLayout,
 ): void {
-  const { cx, width: posterWidth, unit, colophon } = layout
+  const { cx, unit, colophon } = layout
   ctx.save()
 
   ctx.beginPath()
@@ -962,61 +986,93 @@ function drawArchivalLegend(
   ctx.font = `400 ${colophon.fontPx}px "Source Serif 4", Georgia, serif`
   ctx.textBaseline = 'middle'
 
-  const rows = formatColophonRows(data.topEntities)
-  const dotR = colophon.dotRadius
-  const itemGap = colophon.itemGap
-  const swatchGap = colophon.swatchGap
-  const rowGap = colophon.rowGap
-  const maxContentW = posterWidth * 0.84
+  const rows = computeColophonLayout(data.topEntities, layout, (text) => ctx.measureText(text).width)
 
-  rows.forEach((row, rIdx) => {
-    const y = colophon.topY + 8 * unit + rIdx * rowGap
-    const itemWidths = row.map(
-      (f) => dotR * 2 + swatchGap + ctx.measureText(f.text).width,
-    )
-    const totalRowW =
-      itemWidths.reduce((a, b) => a + b, 0) + itemGap * (row.length - 1)
-    const scale = totalRowW > maxContentW ? maxContentW / totalRowW : 1
-
+  for (const row of rows) {
     ctx.save()
-    if (scale < 1) {
-      ctx.translate(cx, y)
-      ctx.scale(scale, scale)
-      ctx.translate(-cx, -y)
+    if (row.scale < 0.999) {
+      ctx.translate(cx, row.y)
+      ctx.scale(row.scale, row.scale)
+      ctx.translate(-cx, -row.y)
     }
 
-    let cursorX = cx - totalRowW / 2
     ctx.textAlign = 'left'
-    for (let i = 0; i < row.length; i++) {
-      const entry = row[i]!
+    for (const entry of row.items) {
       ctx.beginPath()
-      ctx.arc(cursorX + dotR, y, dotR, 0, Math.PI * 2)
+      ctx.arc(entry.dotX, entry.dotY, entry.dotR, 0, Math.PI * 2)
       ctx.fillStyle = hexToRgba(entry.colorHex, 0.88)
       ctx.fill()
 
       ctx.fillStyle = palette.inkMuted
-      ctx.fillText(entry.text, cursorX + dotR * 2 + swatchGap, y + 0.5 * unit)
-
-      cursorX += itemWidths[i]! + itemGap
+      ctx.fillText(entry.text, entry.textX, entry.textY)
     }
     ctx.restore()
-  })
+  }
 
   ctx.restore()
 }
 
-/**
- * Render an offscreen high-resolution print-ready PNG Blob matching the selected format and trigger download.
- */
-export async function exportHighResPosterPng(
+function renderPosterPngInWorker(
   data: AggregatedPosterData,
-  legend: boolean | LegendMode,
-  format: PosterFormat = 'poster-3-4',
-): Promise<void> {
-  if (typeof document === 'undefined') return
+  legendMode: LegendMode,
+  format: PosterFormat,
+  fonts: WorkerFontPayload[],
+): Promise<Blob> {
+  return new Promise<Blob>((resolve, reject) => {
+    let worker: Worker
+    try {
+      worker = new Worker(
+        new URL('../../workers/exportPosterPng.worker.ts', import.meta.url),
+        { type: 'module' },
+      )
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error('Could not start PNG export worker.'))
+      return
+    }
 
-  if (document.fonts?.ready) {
-    await document.fonts.ready
+    const cleanup = () => {
+      worker.onmessage = null
+      worker.onerror = null
+      worker.terminate()
+    }
+
+    worker.onmessage = (event: MessageEvent<ExportPngWorkerResponse>) => {
+      const res = event.data
+      cleanup()
+      if (res?.type === 'success') {
+        resolve(res.blob)
+      } else {
+        reject(new Error(res?.message || 'Offscreen PNG render failed.'))
+      }
+    }
+
+    worker.onerror = (event) => {
+      cleanup()
+      reject(new Error(event.message || 'PNG export worker encountered an error.'))
+    }
+
+    const req: ExportPngWorkerRequest = {
+      type: 'export-png',
+      data,
+      legendMode,
+      format,
+      fonts,
+    }
+    const transferables = fonts.map((f) => f.buffer)
+    worker.postMessage(req, transferables)
+  })
+}
+
+async function renderPosterPngOnMainThread(
+  data: AggregatedPosterData,
+  legendMode: LegendMode,
+  format: PosterFormat,
+): Promise<Blob> {
+  // Yield one paint frame so "Pressing PNG…" UI feedback renders before synchronous work
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => resolve())
+    })
   }
 
   const spec = POSTER_FORMATS[format]
@@ -1026,9 +1082,6 @@ export async function exportHighResPosterPng(
 
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Could not initialize high-resolution export canvas.')
-
-  const legendMode: LegendMode =
-    typeof legend === 'boolean' ? (legend ? 'colophon' : 'minimal') : legend
 
   renderVinylArtwork(ctx, data, {
     width: spec.exportWidth,
@@ -1043,6 +1096,49 @@ export async function exportHighResPosterPng(
     canvas.toBlob((b) => resolve(b), 'image/png'),
   )
   if (!blob) throw new Error('Failed to encode high-resolution PNG.')
+  return blob
+}
+
+/**
+ * Render an offscreen high-resolution print-ready PNG Blob matching the selected format and trigger download.
+ * Prefers an OffscreenCanvas Web Worker to keep the UI responsive, with a seamless main-thread fallback.
+ */
+export async function exportHighResPosterPng(
+  data: AggregatedPosterData,
+  legend: boolean | LegendMode,
+  format: PosterFormat = 'poster-3-4',
+): Promise<void> {
+  if (typeof document === 'undefined') return
+
+  if (document.fonts?.ready) {
+    await document.fonts.ready
+  }
+
+  const legendMode: LegendMode =
+    typeof legend === 'boolean' ? (legend ? 'colophon' : 'minimal') : legend
+
+  let blob: Blob
+  const canUseOffscreenWorker =
+    typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
+
+  if (canUseOffscreenWorker) {
+    try {
+      const assets = await loadPosterFontAssets()
+      // Clone ArrayBuffers so cached font buffers remain intact after transfer
+      const fonts: WorkerFontPayload[] = assets.map((a) => ({
+        family: a.family,
+        weight: a.weight,
+        style: a.style,
+        unicodeRange: a.unicodeRange,
+        buffer: a.buffer.slice(0),
+      }))
+      blob = await renderPosterPngInWorker(data, legendMode, format, fonts)
+    } catch {
+      blob = await renderPosterPngOnMainThread(data, legendMode, format)
+    }
+  } else {
+    blob = await renderPosterPngOnMainThread(data, legendMode, format)
+  }
 
   const filename = buildPosterExportFilename(data, format, 'png')
   triggerBlobDownload(blob, filename)
