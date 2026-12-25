@@ -40,5 +40,5 @@ jobs:
       - name: Run unit tests
         run: pnpm test
 
-      - name: Build static Cloudflare Pages bundle
-        run: pnpm generate
+      - name: Build Cloudflare Worker bundle
+        run: pnpm build

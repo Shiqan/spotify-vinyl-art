@@ -12,7 +12,7 @@ export default defineNuxtConfig({
   },
 
   nitro: {
-    preset: 'cloudflare-pages-static',
+    preset: 'cloudflare-module',
     prerender: {
       routes: ['/'],
     },
