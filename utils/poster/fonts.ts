@@ -33,15 +33,59 @@ function normalizeFamily(raw: string): string {
   return raw.trim().replace(/^['"]|['"]$/g, '')
 }
 
-function isRelevantUnicodeRange(range: string): boolean {
-  const trimmed = range.trim()
-  if (!trimmed) return true
-  const upper = trimmed.toUpperCase()
-  // Include Latin (U+0000-00FF) and Latin-Extended (U+0100-02BA) subsets for archival typography
-  return upper.includes('U+0000') || upper.includes('U+0100')
+function parseUnicodeRangeBounds(token: string): [number, number] | null {
+  const trimmed = token.trim().toUpperCase()
+  if (!trimmed.startsWith('U+')) return null
+  const body = trimmed.slice(2)
+  if (!body) return null
+
+  if (body.includes('?')) {
+    if (!/^[0-9A-F?]{1,6}$/.test(body)) return null
+    const start = Number.parseInt(body.replace(/\?/g, '0'), 16)
+    const end = Number.parseInt(body.replace(/\?/g, 'F'), 16)
+    return Number.isFinite(start) && Number.isFinite(end) && start <= end ? [start, end] : null
+  }
+
+  const parts = body.split('-')
+  if (parts.length === 1) {
+    if (!/^[0-9A-F]{1,6}$/.test(parts[0]!)) return null
+    const cp = Number.parseInt(parts[0]!, 16)
+    return Number.isFinite(cp) ? [cp, cp] : null
+  }
+  if (parts.length === 2) {
+    if (!/^[0-9A-F]{1,6}$/.test(parts[0]!) || !/^[0-9A-F]{1,6}$/.test(parts[1]!)) return null
+    const start = Number.parseInt(parts[0]!, 16)
+    const end = Number.parseInt(parts[1]!, 16)
+    return Number.isFinite(start) && Number.isFinite(end) && start <= end ? [start, end] : null
+  }
+  return null
 }
 
-function extractWoff2Url(srcValue: string, baseHref: string): string | null {
+/**
+ * Match Basic Latin (covering U+0041 'A') and Latin Extended-A (covering U+0100 'Ā')
+ * across raw @fontsource ranges (`U+0000-00FF`), minified ranges (`u+00??`),
+ * and browser CSSOM stripped-zero serialization (`U+0-FF`, `U+100-2BA`).
+ */
+export function isRelevantUnicodeRange(range: string): boolean {
+  const trimmed = range.trim()
+  if (!trimmed) return true
+
+  for (const token of trimmed.split(',')) {
+    const bounds = parseUnicodeRangeBounds(token)
+    if (!bounds) continue
+    const [start, end] = bounds
+    if ((start <= 0x0041 && end >= 0x0041) || (start <= 0x0100 && end >= 0x0100)) {
+      return true
+    }
+  }
+  return false
+}
+
+export function extractWoff2Url(srcValue: string, baseHref: string): string | null {
+  const dataMatch =
+    /url\(\s*['"]?(data:(?:font\/woff2|application\/font-woff2)[^'")]+)['"]?\s*\)/i.exec(srcValue)
+  if (dataMatch?.[1]) return dataMatch[1]
+
   const woff2Match = /url\(\s*['"]?([^'")]+?\.woff2(?:\?[^'")]+)?)['"]?\s*\)/i.exec(srcValue)
   if (!woff2Match?.[1]) return null
   try {
@@ -112,6 +156,11 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary)
 }
 
+export function resetPosterFontCache(): void {
+  cachedFontAssetsPromise = null
+  cachedEmbeddedSvgCssPromise = null
+}
+
 /**
  * Fetch and cache the self-hosted WOFF2 buffers for the poster's Cormorant Garamond
  * and Source Serif 4 faces so they can be embedded in SVGs or transferred to workers.
@@ -122,7 +171,7 @@ export function loadPosterFontAssets(): Promise<PosterFontAsset[]> {
   }
   if (cachedFontAssetsPromise) return cachedFontAssetsPromise
 
-  cachedFontAssetsPromise = (async () => {
+  const promise = (async () => {
     const faces = discoverLoadedPosterFontFaces()
     if (faces.length === 0) return []
 
@@ -146,14 +195,24 @@ export function loadPosterFontAssets(): Promise<PosterFontAsset[]> {
       }),
     )
 
-    const loaded = settled.filter((item): item is PosterFontAsset => item !== null)
-    if (loaded.length === 0) {
-      cachedFontAssetsPromise = null
-    }
-    return loaded
-  })()
+    return settled.filter((item): item is PosterFontAsset => item !== null)
+  })().then(
+    (loaded) => {
+      if (loaded.length === 0 && cachedFontAssetsPromise === promise) {
+        cachedFontAssetsPromise = null
+      }
+      return loaded
+    },
+    (err) => {
+      if (cachedFontAssetsPromise === promise) {
+        cachedFontAssetsPromise = null
+      }
+      throw err
+    },
+  )
 
-  return cachedFontAssetsPromise
+  cachedFontAssetsPromise = promise
+  return promise
 }
 
 /**
@@ -166,12 +225,9 @@ export function loadEmbeddedPosterFontCss(): Promise<string> {
   }
   if (cachedEmbeddedSvgCssPromise) return cachedEmbeddedSvgCssPromise
 
-  cachedEmbeddedSvgCssPromise = (async () => {
+  const promise = (async () => {
     const assets = await loadPosterFontAssets()
-    if (assets.length === 0) {
-      cachedEmbeddedSvgCssPromise = null
-      return ''
-    }
+    if (assets.length === 0) return ''
 
     return assets
       .map((asset) => {
@@ -182,7 +238,21 @@ export function loadEmbeddedPosterFontCss(): Promise<string> {
         return `@font-face { font-family: "${asset.family}"; font-style: ${asset.style}; font-weight: ${asset.weight}; src: url("data:font/woff2;base64,${b64}") format("woff2");${rangeLine} }`
       })
       .join('\n')
-  })()
+  })().then(
+    (css) => {
+      if (!css && cachedEmbeddedSvgCssPromise === promise) {
+        cachedEmbeddedSvgCssPromise = null
+      }
+      return css
+    },
+    (err) => {
+      if (cachedEmbeddedSvgCssPromise === promise) {
+        cachedEmbeddedSvgCssPromise = null
+      }
+      throw err
+    },
+  )
 
-  return cachedEmbeddedSvgCssPromise
+  cachedEmbeddedSvgCssPromise = promise
+  return promise
 }
