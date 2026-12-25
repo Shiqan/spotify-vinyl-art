@@ -361,6 +361,18 @@ function drawStippledDiscoveryBand(
   ctx.restore()
 }
 
+function catmullRomValue(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const t2 = t * t
+  const t3 = t2 * t
+  return (
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+  )
+}
+
 function drawTopEntityGrooves(
   ctx: CanvasRenderingContext2D,
   palette: PosterColorPalette,
@@ -372,6 +384,9 @@ function drawTopEntityGrooves(
   hairline: number,
 ): void {
   ctx.save()
+  const buckets = data.buckets
+  const nBuckets = buckets.length
+
   for (const spec of TOP_GROOVE_BANDS) {
     const entity = data.topEntities[spec.rankIdx]
     const rIn = R * spec.inner
@@ -385,34 +400,107 @@ function drawTopEntityGrooves(
     ctx.lineWidth = hairline * 0.75
     ctx.stroke()
 
-    if (!entity) continue
+    if (!entity || nBuckets === 0) continue
 
-    const padRad = 0.0012
-    for (let bIdx = 0; bIdx < data.buckets.length; bIdx++) {
-      const bucket = data.buckets[bIdx]!
-      const intensity = bucket.topEntityIntensities[spec.rankIdx] ?? 0
-      if (intensity <= 0.01) continue
+    // Group active buckets into contiguous runs for smooth radial area ribbons
+    let idx = 0
+    while (idx < nBuckets) {
+      const startVal = buckets[idx]!.topEntityIntensities[spec.rankIdx] ?? 0
+      if (startVal <= 0.01) {
+        idx++
+        continue
+      }
 
-      const startRad = fracToRad(bucket.startAngleFrac)
-      const endRad = fracToRad(bucket.endAngleFrac) + 0.0015
+      const runStart = idx
+      while (
+        idx + 1 < nBuckets &&
+        (buckets[idx + 1]!.topEntityIntensities[spec.rankIdx] ?? 0) > 0.01
+      ) {
+        idx++
+      }
+      const runEnd = idx
+      idx++
 
-      const activeThickness = maxBandWidth * (0.28 + 0.72 * intensity)
-      const baseAlpha = 0.18 + 0.64 * Math.pow(intensity, 1.15)
+      // Build tapered control points: [0 at start edge, ...bucket mids, 0 at end edge]
+      const pts: { angleFrac: number; intensity: number }[] = [
+        { angleFrac: buckets[runStart]!.startAngleFrac, intensity: 0 },
+      ]
+      let intensitySum = 0
+      for (let b = runStart; b <= runEnd; b++) {
+        const bucket = buckets[b]!
+        const val = bucket.topEntityIntensities[spec.rankIdx] ?? 0
+        intensitySum += val
+        pts.push({
+          angleFrac: (bucket.startAngleFrac + bucket.endAngleFrac) * 0.5,
+          intensity: val,
+        })
+      }
+      pts.push({ angleFrac: buckets[runEnd]!.endAngleFrac, intensity: 0 })
 
+      const avgIntensity = intensitySum / (runEnd - runStart + 1)
+      const subSteps = 4
+      const samples: { theta: number; intensity: number }[] = []
+
+      for (let p = 0; p < pts.length - 1; p++) {
+        const p0 = pts[Math.max(0, p - 1)]!
+        const p1 = pts[p]!
+        const p2 = pts[p + 1]!
+        const p3 = pts[Math.min(pts.length - 1, p + 2)]!
+        const steps = p === pts.length - 2 ? subSteps + 1 : subSteps
+        for (let s = 0; s < steps; s++) {
+          const t = s / subSteps
+          const frac = p1.angleFrac + (p2.angleFrac - p1.angleFrac) * t
+          const rawI = catmullRomValue(p0.intensity, p1.intensity, p2.intensity, p3.intensity, t)
+          samples.push({
+            theta: fracToRad(frac),
+            intensity: Math.max(0, Math.min(1, rawI)),
+          })
+        }
+      }
+
+      if (samples.length < 2) continue
+
+      // 1. Filled smooth radial area ribbon
       ctx.beginPath()
-      ctx.arc(cx, cy, bandMid, startRad + padRad * (1 - intensity), endRad)
-      ctx.strokeStyle = hexToRgba(entity.colorHex, baseAlpha)
-      ctx.lineWidth = activeThickness
-      ctx.stroke()
+      for (let s = 0; s < samples.length; s++) {
+        const smp = samples[s]!
+        const halfW = maxBandWidth * (0.14 + 0.36 * smp.intensity)
+        const r = bandMid + halfW
+        const x = cx + Math.cos(smp.theta) * r
+        const y = cy + Math.sin(smp.theta) * r
+        if (s === 0) ctx.moveTo(x, y)
+        else ctx.lineTo(x, y)
+      }
+      for (let s = samples.length - 1; s >= 0; s--) {
+        const smp = samples[s]!
+        const halfW = maxBandWidth * (0.14 + 0.36 * smp.intensity)
+        const r = bandMid - halfW
+        ctx.lineTo(cx + Math.cos(smp.theta) * r, cy + Math.sin(smp.theta) * r)
+      }
+      ctx.closePath()
+      ctx.fillStyle = hexToRgba(
+        entity.colorHex,
+        0.18 + 0.42 * Math.pow(avgIntensity, 1.05),
+      )
+      ctx.fill()
 
-      const activeGrooveLines = Math.max(1, Math.round(spec.microGrooves * intensity))
-      for (let g = 0; g < activeGrooveLines; g++) {
+      // 2. Concentric etched micro-grooves modulated across the smoothed run
+      const startRad = samples[0]!.theta
+      const endRad = samples[samples.length - 1]!.theta
+      for (let g = 0; g < spec.microGrooves; g++) {
         const gFrac = (g + 0.5) / spec.microGrooves
         const gRadius = rIn + gFrac * maxBandWidth
+        // Center micro-grooves stay continuous; outer micro-grooves appear with intensity
+        const distFromCenter = Math.abs(gFrac - 0.5) * 2
+        if (avgIntensity < distFromCenter * 0.72) continue
+
         ctx.beginPath()
         ctx.arc(cx, cy, gRadius, startRad, endRad)
-        ctx.strokeStyle = hexToRgba(entity.colorHex, Math.min(0.88, 0.32 + intensity * 0.55))
-        ctx.lineWidth = Math.max(0.6, 0.78 * unit)
+        ctx.strokeStyle = hexToRgba(
+          entity.colorHex,
+          Math.min(0.88, 0.28 + avgIntensity * 0.56),
+        )
+        ctx.lineWidth = Math.max(0.6, 0.76 * unit)
         ctx.stroke()
       }
     }
