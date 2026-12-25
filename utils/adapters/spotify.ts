@@ -65,15 +65,38 @@ export function parseSpotifyTimestamp(raw: string): number | null {
   const basicMatch = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed)
   if (basicMatch) {
     const year = Number(basicMatch[1])
-    const month = Number(basicMatch[2]) - 1
+    const rawMonth = Number(basicMatch[2])
     const day = Number(basicMatch[3])
     const hour = Number(basicMatch[4])
     const minute = Number(basicMatch[5])
     const second = basicMatch[6] ? Number(basicMatch[6]) : 0
+    if (
+      rawMonth < 1 ||
+      rawMonth > 12 ||
+      day < 1 ||
+      day > 31 ||
+      hour > 23 ||
+      minute > 59 ||
+      second > 59
+    ) {
+      return null
+    }
+    const month = rawMonth - 1
     const ms = Date.UTC(year, month, day, hour, minute, second)
-    return Number.isFinite(ms) ? ms : null
+    if (!Number.isFinite(ms)) return null
+    const check = new Date(ms)
+    if (
+      check.getUTCFullYear() !== year ||
+      check.getUTCMonth() !== month ||
+      check.getUTCDate() !== day
+    ) {
+      return null
+    }
+    return ms
   }
 
+  // Require an ISO-8601 calendar prefix so V8 Date.parse never accepts arbitrary strings like "Track 1"
+  if (!/^\d{4}-\d{2}-\d{2}[T\s]/.test(trimmed)) return null
   const parsed = Date.parse(trimmed)
   return Number.isFinite(parsed) ? parsed : null
 }
@@ -100,7 +123,10 @@ function* iterateSpotifyJsonEntries(
   files: readonly AdapterInputFile[],
   onProgress?: AdapterProgressCallback,
 ): Generator<{ name: string; bytes: Uint8Array; sawNonMusicFile?: boolean }> {
-  let cumulativeUnzippedBytes = 0
+  let cumulativeHeaderBytes = 0
+  let cumulativeActualBytes = 0
+  const UNZIP_LIMIT_MESSAGE =
+    'Unpacked Spotify history exceeds the 500 MB browser memory limit. Unzip the archive and drop a few Streaming_History_Audio_*.json files at a time.'
 
   for (let i = 0; i < files.length; i++) {
     const file = files[i]!
@@ -120,11 +146,9 @@ function* iterateSpotifyJsonEntries(
         entries = unzipSync(file.data, {
           filter(entry) {
             if (!isCandidateSpotifyJsonName(entry.name)) return false
-            cumulativeUnzippedBytes += entry.originalSize || 0
-            if (cumulativeUnzippedBytes > MAX_UNZIPPED_JSON_BYTES) {
-              throw new AdapterParseError(
-                'Unpacked Spotify history exceeds the 500 MB browser memory limit. Unzip the archive and drop a few Streaming_History_Audio_*.json files at a time.',
-              )
+            cumulativeHeaderBytes += Math.max(entry.originalSize || 0, entry.size || 0)
+            if (cumulativeHeaderBytes > MAX_UNZIPPED_JSON_BYTES) {
+              throw new AdapterParseError(UNZIP_LIMIT_MESSAGE)
             }
             return true
           },
@@ -138,6 +162,10 @@ function* iterateSpotifyJsonEntries(
 
       for (const [entryName, bytes] of Object.entries(entries)) {
         if (bytes.byteLength > 0) {
+          cumulativeActualBytes += bytes.byteLength
+          if (cumulativeActualBytes > MAX_UNZIPPED_JSON_BYTES) {
+            throw new AdapterParseError(UNZIP_LIMIT_MESSAGE)
+          }
           yield { name: entryName, bytes }
         }
       }
@@ -193,6 +221,9 @@ export const spotifyAdapter: MusicHistoryAdapter = {
       }
 
       if (!Array.isArray(parsedJson)) continue
+      if (isCandidateSpotifyJsonName(entry.name)) {
+        recognizedAnySpotifySchema = true
+      }
 
       for (let rIdx = 0; rIdx < parsedJson.length; rIdx++) {
         const item = parsedJson[rIdx] as RawSpotifyRecord | null
@@ -331,7 +362,9 @@ export const spotifyAdapter: MusicHistoryAdapter = {
         a.ts - b.ts ||
         a.artistName.localeCompare(b.artistName) ||
         a.trackName.localeCompare(b.trackName) ||
-        a.msPlayed - b.msPlayed,
+        a.msPlayed - b.msPlayed ||
+        (b.albumName ? 1 : 0) - (a.albumName ? 1 : 0) ||
+        (b.skipped !== undefined ? 1 : 0) - (a.skipped !== undefined ? 1 : 0),
     )
 
     // Deduplicate identical entries when overlapping JSON dumps are dropped together

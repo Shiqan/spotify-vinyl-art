@@ -55,11 +55,19 @@ describe('parseSpotifyTimestamp', () => {
     )
   })
 
-  it('returns null for empty, whitespace-only, and invalid strings', () => {
+  it('returns null for empty, whitespace-only, out-of-range calendar dates, and non-ISO strings', () => {
     expect(parseSpotifyTimestamp('')).toBeNull()
     expect(parseSpotifyTimestamp('   \t\n  ')).toBeNull()
     expect(parseSpotifyTimestamp('not-a-timestamp')).toBeNull()
     expect(parseSpotifyTimestamp('2026-99-99T99:99:99Z')).toBeNull()
+    expect(parseSpotifyTimestamp('2026-99-99 99:99')).toBeNull()
+    expect(parseSpotifyTimestamp('2026-02-30 12:00')).toBeNull()
+    expect(parseSpotifyTimestamp('2026-13-01 00:00')).toBeNull()
+    expect(parseSpotifyTimestamp('2026-03-14 24:00')).toBeNull()
+    expect(parseSpotifyTimestamp('2026-03-14 12:60')).toBeNull()
+    expect(parseSpotifyTimestamp('Track 1')).toBeNull()
+    expect(parseSpotifyTimestamp('1')).toBeNull()
+    expect(parseSpotifyTimestamp('2026')).toBeNull()
   })
 })
 
@@ -234,6 +242,43 @@ describe('spotifyAdapter.parse', () => {
     expect(onProgress).toHaveBeenCalled()
     expect(events.some((e) => e.phase === 'extracting')).toBe(true)
     expect(events.some((e) => e.phase === 'normalizing' && e.playsRead === 1)).toBe(true)
+  })
+
+  it('reports empty-archive guidance on an empty Spotify JSON array [] and preserves album metadata on basic+extended dedupe', async () => {
+    await expect(
+      parseFilesWithAdapters([
+        { name: 'Streaming_History_Audio_2026_0.json', data: strToU8('[]') },
+      ]),
+    ).rejects.toThrow(/No music plays over 30 seconds/i)
+
+    const basicPlay = [
+      {
+        endTime: '2026-03-14 22:45',
+        artistName: 'Radiohead',
+        trackName: 'Reckoner',
+        msPlayed: 290_000,
+      },
+    ]
+    const extendedPlay = [
+      {
+        ts: '2026-03-14T22:45:00Z',
+        ms_played: 290_000,
+        master_metadata_track_name: 'Reckoner',
+        master_metadata_album_artist_name: 'Radiohead',
+        master_metadata_album_album_name: 'In Rainbows',
+        skipped: false,
+      },
+    ]
+
+    const merged = await spotifyAdapter.parse([
+      { name: 'StreamingHistory_music_0.json', data: strToU8(JSON.stringify(basicPlay)) },
+      { name: 'Streaming_History_Audio_0.json', data: strToU8(JSON.stringify(extendedPlay)) },
+    ])
+
+    expect(merged.plays).toHaveLength(1)
+    expect(merged.plays[0]?.albumName).toBe('In Rainbows')
+    expect(merged.plays[0]?.skipped).toBe(false)
+    expect(merged.hasAlbumMetadata).toBe(true)
   })
 })
 
