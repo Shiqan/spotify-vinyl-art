@@ -11,7 +11,7 @@ A 100% client-side generative print studio that transforms personal music stream
 - **Persistence:** Normalized listening archives are cached locally in browser `IndexedDB` so page reloads preserve the user's poster immediately, paired with an explicit `Clear data` action. Demo data stays ephemeral in memory and never overwrites a real cached archive.
 - **Light & Dark Pressings (`Cream Stock` & `Obsidian Stock`):**
   - Supports system `prefers-color-scheme` with a zero-FOUC boot script and one-click toggle persisted to `localStorage`.
-  - **Light Stock (`#F4EFE6`):** Warm archival paper with `#2A2622` primary ink and `#5` Charcoal (`#2A2622`).
+  - **Light Stock (`#F4EFE6`):** Warm archival paper with `#2A2622` primary ink, `#6E665E` muted ink, and archival inks (`#1` Ochre `#C99A3B`, `#2` Terracotta `#B55D4C`, `#3` Sage `#6A8478`, `#4` Plum `#7B5D8A`, `#5` Charcoal `#2A2622`).
   - **Dark Stock (`#171513`):** Deep warm obsidian cotton-rag stock (never pure `#000000`) with `#EDE6DA` bone primary ink, `#AEA498` WCAG-AA muted ink, and calibrated mineral screenprint pigments (`#1` Ochre `#DDA94B`, `#2` Terracotta `#D1725F`, `#3` Sage `#82A395`, `#4` Plum `#A282B3`, `#5` Bone `#D8CFC2`). 300-DPI PNG downloads automatically match the active theme (`-dark-300dpi.png` in dark mode).
 - **Spotify Adapter Rules (v1):**
   - Accepts full Spotify `.zip` exports, Extended Streaming History (`Streaming_History_Audio_*.json`), and basic 1-year Account Data (`StreamingHistory_music_*.json` / `StreamingHistory*.json`).

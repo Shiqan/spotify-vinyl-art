@@ -35,30 +35,31 @@ Use the colors below throughout the application and poster.
 
 ![Color Palette](docs/color-palette.svg)
 
-### 2.1 Core Colors
+### 2.1 Core Colors (Light & Dark Stock)
 
-| Token | Hex | Purpose |
-|:---|:---|:---|
-| `--bg-paper` | `#F4EFE6` | Main background. Use warm cream. |
-| `--ink-primary` | `#2A2622` | Main text, headings, and active ticks. |
-| `--ink-muted` | `#6E665E` | Captions and secondary text. |
-| `--border-hairline` | `#D8D0C4` | Frames, dividers, and inner rings. |
+| Token | Light Stock | Dark Stock | Purpose |
+|:---|:---|:---|:---|
+| `--bg-paper` | `#F4EFE6` | `#171513` | Main background (warm cream or deep obsidian cotton-rag; never `#000000`). |
+| `--ink-primary` | `#2A2622` | `#EDE6DA` | Main text, headings, and active ticks. |
+| `--ink-muted` | `#6E665E` | `#AEA498` | Captions and secondary text. |
+| `--border-hairline` | `#D8D0C4` | `#2E2A25` | Frames, dividers, and inner rings. |
 
-### 2.2 Accent Colors
+### 2.2 Accent Colors (Top-5 Archival Inks)
 
-| Token | Hex | Purpose |
-|:---|:---|:---|
-| `--accent-terracotta` | `#B55D4C` | Primary genre color and active drop-zone border. |
-| `--accent-plum` | `#7B5D8A` | Secondary genre color. |
-| `--accent-ochre` | `#C99A3B` | Highlight genre color and metallic accent. |
-| `--accent-sage` | `#6A8478` | Secondary genre color and default drop-zone border. |
+| Rank & Token | Light Stock | Dark Stock | Purpose |
+|:---|:---|:---|:---|
+| `#1` `--accent-ochre` | `#C99A3B` | `#DDA94B` | Top-1 artist/album/track ink and metallic accent. |
+| `#2` `--accent-terracotta` | `#B55D4C` | `#D1725F` | Top-2 artist/album/track ink and active drop-zone border. |
+| `#3` `--accent-sage` | `#6A8478` | `#82A395` | Top-3 artist/album/track ink and default drop-zone border. |
+| `#4` `--accent-plum` | `#7B5D8A` | `#A282B3` | Top-4 artist/album/track ink. |
+| `#5` Charcoal / Bone | `#2A2622` | `#D8CFC2` | Top-5 artist/album/track ink. |
 
 ### 2.3 Color Rules
 
 - Use `--bg-paper` as the main background color.
 - Use `--ink-primary` for primary text.
 - Use `--ink-muted` for secondary text.
-- Use accent colors to identify genres and data groups.
+- Use the 5 archival accent inks to identify the Top 5 artists, albums, or tracks.
 - Use `--border-hairline` for subtle visual separation.
 - Do not use pure black (`#000000`) or pure white (`#FFFFFF`).
 - Set overlapping ring opacity between `0.18` and `0.85`, based on data density.
@@ -97,35 +98,39 @@ Apply the following border:
 ### 4.2 Header
 
 - Center the title above the disc.
-- Use the text `YEARS IN ROTATION`.
+- Use `HOW <YEAR> SOUNDED` for a single year or `THE YEARS IN SOUND` for multi-year timelines.
 - Use Cormorant Garamond.
 - Use uppercase letters and `0.06em` letter spacing.
 
 ### 4.3 Centerpiece Disc
 
-Build the disc from the center outward.
+Build the disc from the center outward, with an open 12 o'clock radial index seam carrying scale micro-labels.
 
 **A. Spindle and label core**
 
-- Use a recessed warm cream circle.
+- Use a recessed paper-stock circle.
 - Add fine concentric hairline rings.
 
-**B. Inner genre bands**
+**B. Stippled discovery band & Top-5 concentric vinyl grooves**
 
-- Use stepped concentric arcs.
-- Use stippled patterns to represent genre and artist share over time.
-- Use the accent palette to identify data groups.
+- Use a stippled grain band to represent rest-of-library breadth and exploration.
+- Use stepped concentric arcs in the 5 archival inks to represent Top-5 artist, album, or track rotation over time.
 
-**C. Outer contribution dot matrix**
+**C. Radial peak barcode ring & dominant rotation crown**
 
-- Arrange dots in structured radial rings.
+- Add fine radial strokes encoding listening volume peaks per time bucket.
+- Add segmented crown blocks showing whichever Top-5 favorite led each period.
+
+**D. Outer contribution dot matrix**
+
+- Arrange dots in 7 concentric radial rings (`Mon`–`Sun`).
 - Use the GitHub contribution graph as a visual reference.
-- Change dot radius and opacity according to listening frequency per day or week.
-- Use color to identify the dominant genre.
+- Change dot radius and opacity according to listening minutes per day or bucket.
+- Use color to identify the dominant Top-5 artist/album/track (or muted ink outside the Top 5).
 
-**D. Perimeter calendar axis**
+**E. Perimeter calendar axis**
 
-- Use a clear outer circle.
+- Use a clear outer circle (`12 o'clock` = start of period, advancing clockwise).
 - Add short daily or weekly ticks.
 - Add medium-length month ticks (`JAN`–`DEC`).
 - Add long year dividers.
@@ -133,7 +138,7 @@ Build the disc from the center outward.
 
 ### 4.4 Footer
 
-- Center the text `FREQUENCY & GENRE ARCHIVE` below the disc.
+- Center `<PLAYS> SONGS · <MINUTES> MINUTES` below the disc, with an optional toggleable colophon legend.
 - Use Source Serif 4.
 - Use small uppercase text.
 - Keep the footer visually separate from the disc.
