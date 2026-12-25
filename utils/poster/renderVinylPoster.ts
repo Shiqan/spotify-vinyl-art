@@ -1112,9 +1112,11 @@ export async function exportHighResPosterPng(
   if (!blob) throw new Error('Failed to encode high-resolution PNG.')
 
   const baseSlug =
-    data.scope === 'all' && data.yearsCovered.length > 1
-      ? 'the-years-in-sound'
-      : `how-${data.yearsCovered[0] ?? 'rotation'}-sounded`
+    data.scope === 'rolling12'
+      ? 'the-last-12-months'
+      : data.scope === 'all' && data.yearsCovered.length > 1
+        ? 'the-years-in-sound'
+        : `how-${data.yearsCovered[0] ?? 'rotation'}-sounded`
   const themeSuffix = data.theme === 'dark' ? '-dark' : ''
   const filename = `${baseSlug}${themeSuffix}-300dpi.png`
 

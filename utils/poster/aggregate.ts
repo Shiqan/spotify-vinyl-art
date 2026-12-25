@@ -5,7 +5,7 @@ import {
   type PosterTheme,
 } from './palette'
 
-export type TimeScope = number | 'all'
+export type TimeScope = number | 'all' | 'rolling12'
 export type GroupingDimension = 'artists' | 'albums'
 export type BucketResolution = 'weekly' | 'biweekly' | 'monthly'
 
@@ -202,11 +202,38 @@ export function aggregatePosterData(
   const effectiveGrouping: 'artists' | 'albums' | 'tracks' =
     grouping === 'artists' ? 'artists' : archive.hasAlbumMetadata ? 'albums' : 'tracks'
 
-  // Filter plays to selected scope using browser local calendar year
+  // Determine timeline span & adaptive bucket resolution
+  let rangeStart: Date = new Date(0)
+  let rangeEnd: Date = new Date(0)
+  if (scope === 'rolling12') {
+    let latestTs = Date.now()
+    for (let i = 0; i < archive.plays.length; i++) {
+      if (archive.plays[i]!.ts > latestTs || i === 0) {
+        latestTs = archive.plays[i]!.ts
+      }
+    }
+    const endD = new Date(latestTs)
+    rangeEnd = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate(), 23, 59, 59, 999)
+    rangeStart = new Date(
+      endD.getFullYear() - 1,
+      endD.getMonth(),
+      endD.getDate() + 1,
+      0,
+      0,
+      0,
+      0,
+    )
+  }
+
+  // Filter plays to selected scope using browser local calendar year or rolling 12-month window
   const scopedPlays =
     scope === 'all'
       ? archive.plays
-      : archive.plays.filter((p) => new Date(p.ts).getFullYear() === scope)
+      : scope === 'rolling12'
+        ? archive.plays.filter(
+            (p) => p.ts >= rangeStart.getTime() && p.ts <= rangeEnd.getTime(),
+          )
+        : archive.plays.filter((p) => new Date(p.ts).getFullYear() === scope)
 
   const yearsSet = new Set<number>()
   const artistSet = new Set<string>()
@@ -248,10 +275,12 @@ export function aggregatePosterData(
   }
 
   const yearsCovered =
-    scope === 'all'
-      ? archive.availableYears.length > 0
-        ? [...archive.availableYears]
-        : [new Date().getFullYear()]
+    scope === 'all' || scope === 'rolling12'
+      ? yearsSet.size > 0
+        ? Array.from(yearsSet).sort((a, b) => a - b)
+        : archive.availableYears.length > 0
+          ? [...archive.availableYears]
+          : [new Date().getFullYear()]
       : [scope]
 
   const totalMinutes = Math.round(totalMs / 60_000)
@@ -292,9 +321,11 @@ export function aggregatePosterData(
     else resolution = 'weekly'
   }
 
-  const rangeStart = new Date(firstYear, 0, 1, 0, 0, 0, 0)
-  const rangeEnd = new Date(lastYear, 11, 31, 23, 59, 59, 999)
-  const rangeSpanMs = Math.max(1, rangeEnd.getTime() - rangeStart.getTime())
+  if (scope !== 'rolling12') {
+    rangeStart = new Date(firstYear, 0, 1, 0, 0, 0, 0)
+    rangeEnd = new Date(lastYear, 11, 31, 23, 59, 59, 999)
+  }
+  const rangeSpanMs = Math.max(1, rangeEnd!.getTime() - rangeStart!.getTime())
 
   let numColumns: number
   const alignedStartMonday = new Date(rangeStart)
@@ -553,7 +584,51 @@ export function aggregatePosterData(
     })
   }
 
-  if (scope !== 'all' || numYears === 1) {
+  if (scope === 'rolling12') {
+    perimeterMarkers.push({
+      angleFrac: 0,
+      kind: 'year',
+      label: String(rangeStart!.getFullYear()),
+      labelAngleFrac: 0,
+    })
+
+    let cursor = new Date(rangeStart!.getFullYear(), rangeStart!.getMonth(), 1)
+    while (cursor.getTime() <= rangeEnd!.getTime()) {
+      const mStart = cursor.getTime()
+      const mNext = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1).getTime()
+      const clampedStart = Math.max(rangeStart!.getTime(), mStart)
+      const clampedEnd = Math.min(rangeEnd!.getTime(), mNext)
+      const midFrac = ((clampedStart + clampedEnd) / 2 - rangeStart!.getTime()) / rangeSpanMs
+
+      if (mStart > rangeStart!.getTime()) {
+        const startFrac = (mStart - rangeStart!.getTime()) / rangeSpanMs
+        if (cursor.getMonth() === 0) {
+          perimeterMarkers.push({
+            angleFrac: startFrac,
+            kind: 'year',
+            label: String(cursor.getFullYear()),
+            labelAngleFrac: startFrac,
+          })
+        } else {
+          perimeterMarkers.push({
+            angleFrac: startFrac,
+            kind: 'month',
+          })
+        }
+      }
+
+      if (clampedEnd - clampedStart > 10 * 86_400_000) {
+        perimeterMarkers.push({
+          angleFrac: Math.max(0, (mStart - rangeStart!.getTime()) / rangeSpanMs),
+          kind: 'month',
+          label: MONTH_NAMES[cursor.getMonth()],
+          labelAngleFrac: Math.max(0.01, Math.min(0.99, midFrac)),
+        })
+      }
+
+      cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)
+    }
+  } else if (scope !== 'all' || numYears === 1) {
     const theYear = yearsCovered[0]!
     // 12 o'clock year anchor
     perimeterMarkers.push({
@@ -619,13 +694,20 @@ export function aggregatePosterData(
   }
 
   const headerTitle =
-    scope === 'all' && yearsCovered.length > 1
-      ? 'THE YEARS IN SOUND'
-      : `HOW ${yearsCovered[0]} SOUNDED`
+    scope === 'rolling12'
+      ? 'THE LAST 12 MONTHS'
+      : scope === 'all' && yearsCovered.length > 1
+        ? 'THE YEARS IN SOUND'
+        : `HOW ${yearsCovered[0]} SOUNDED`
 
   // Collect era transitions: internal year boundaries + sustained crown leader shifts
   const eraTransitionFracs: number[] = []
-  if (scope === 'all' && numYears > 1) {
+  if (scope === 'rolling12') {
+    const jan1 = new Date(rangeEnd!.getFullYear(), 0, 1).getTime()
+    if (jan1 > rangeStart!.getTime() && jan1 < rangeEnd!.getTime()) {
+      eraTransitionFracs.push((jan1 - rangeStart!.getTime()) / rangeSpanMs)
+    }
+  } else if (scope === 'all' && numYears > 1) {
     for (let y = firstYear + 1; y <= lastYear; y++) {
       const yStart = new Date(y, 0, 1).getTime()
       const yFrac = Math.max(0.01, Math.min(0.99, (yStart - rangeStart.getTime()) / rangeSpanMs))

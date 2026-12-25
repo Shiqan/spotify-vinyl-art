@@ -276,6 +276,16 @@ function onStudioDrop(e: DragEvent): void {
               All Years
             </button>
             <button
+              v-if="archive.availableYears.length > 1"
+              type="button"
+              class="pill-button"
+              :class="{ 'is-active': selectedScope === 'rolling12' }"
+              :aria-pressed="selectedScope === 'rolling12'"
+              @click="emit('update:selectedScope', 'rolling12')"
+            >
+              Last 12M
+            </button>
+            <button
               v-for="year in reversedYears"
               :key="year"
               type="button"
