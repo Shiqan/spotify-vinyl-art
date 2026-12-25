@@ -1,17 +1,24 @@
 import type { AggregatedPosterData } from './aggregate'
 import {
   DISC_RINGS,
+  POSTER_FORMATS,
   POSTER_LAYOUT,
   TOP_GROOVE_BANDS,
   buildAnnotatedGaugeRows,
+  buildPosterExportFilename,
+  catmullRomValue,
   computeAnnotatedCallouts,
   computePerimeterElements,
   computePosterGeometry,
+  computePosterLayout,
   computeSeamMicroLabels,
+  deterministicHash,
   formatColophonRows,
   fracToRad,
   type LegendMode,
+  type PosterComputedLayout,
   type PosterDiscGeometry,
+  type PosterFormat,
 } from './layout'
 import {
   adjustHexLuminance,
@@ -24,10 +31,12 @@ import {
 export { computePosterGeometry, type PosterDiscGeometry }
 
 export interface RenderPosterOptions {
-  /** Target pixel width (height is derived from 3:4 aspect ratio, e.g. 3600 -> 4800) */
+  /** Target pixel width (height is derived from format aspect ratio, e.g. 3600 -> 4800 for 3:4) */
   width: number
   /** Whether to draw the full framed poster (background, 1px border, header, footer, legend) or disc only */
   mode: 'poster' | 'disc-only'
+  /** Format preset ('poster-3-4' | 'vinyl-1-1' | 'wallpaper-9-16'); defaults to 'poster-3-4' */
+  format?: PosterFormat
   /** Optional explicit theme override; defaults to `data.theme` */
   theme?: PosterTheme
   /** Show the discreet archival colophon legend beneath the footer */
@@ -42,22 +51,16 @@ export interface RenderPosterOptions {
    * Defaults to true (used for 300-DPI PNG export and ambient landing preview).
    */
   includeTypographyAndTicks?: boolean
+  /**
+   * Optional Top-5 entity rank index (0..4) to solo-highlight on screen while dimming other layers.
+   * Never set during print exports.
+   */
+  highlightedRankIdx?: number | null
 }
 
 /** Print-ready 300-DPI 12x16" dimensions */
 export const PRINT_EXPORT_WIDTH = 3600
 export const PRINT_EXPORT_HEIGHT = 4800
-
-function deterministicHash(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a |= 0
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 const cachedGrainTiles: Record<PosterTheme, HTMLCanvasElement | null> = {
   light: null,
@@ -150,16 +153,17 @@ export function renderVinylArtwork(
 ): void {
   const theme: PosterTheme = options.theme ?? data.theme ?? 'light'
   const palette = getPosterPalette(theme)
+  const format: PosterFormat = options.format ?? 'poster-3-4'
   const legendMode: LegendMode =
     options.legendMode ?? (options.showLegend ? 'colophon' : 'minimal')
-  const { width, height, cx, cy, discRadius } = computePosterGeometry(
-    options.width,
-    options.mode,
-    legendMode,
-  )
-  const unit = width / 1200
+  const layout = computePosterLayout(options.width, options.mode, legendMode, format)
+  const { width, height, cx, cy, discRadius, unit } = layout
   const hairline = Math.max(0.75, 0.9 * unit)
   const includeText = options.includeTypographyAndTicks !== false
+  const focusRank =
+    options.highlightedRankIdx !== undefined && options.highlightedRankIdx !== null
+      ? options.highlightedRankIdx
+      : null
 
   ctx.save()
   ctx.clearRect(0, 0, width, height)
@@ -169,40 +173,27 @@ export function renderVinylArtwork(
       ctx,
       palette,
       theme,
-      width,
-      height,
-      unit,
+      layout,
       options.paperGrain !== false,
       includeText,
     )
   }
 
   drawSpindleCore(ctx, palette, cx, cy, discRadius, hairline)
-  drawStippledDiscoveryBand(ctx, palette, data, cx, cy, discRadius, unit, hairline)
-  drawTopEntityGrooves(ctx, palette, data, cx, cy, discRadius, unit, hairline)
-  drawPeakBarcodeRing(ctx, palette, data, cx, cy, discRadius, unit, hairline)
-  drawRulerAndCrown(ctx, palette, data, cx, cy, discRadius, hairline)
-  drawDebutDiamonds(ctx, palette, data, cx, cy, discRadius, unit, hairline)
-  drawEraTransitionHatches(ctx, palette, data, cx, cy, discRadius, unit, hairline)
-  drawContributionDotMatrix(ctx, palette, data, cx, cy, discRadius, unit, theme)
+  drawStippledDiscoveryBand(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
+  drawTopEntityGrooves(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
+  drawPeakBarcodeRing(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
+  drawRulerAndCrown(ctx, palette, data, cx, cy, discRadius, hairline, focusRank)
+  drawDebutDiamonds(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
+  drawEraTransitionHatches(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
+  drawContributionDotMatrix(ctx, palette, data, cx, cy, discRadius, unit, theme, focusRank)
 
   if (includeText) {
     drawPerimeterCalendar(ctx, palette, data, cx, cy, discRadius, unit)
   }
 
   if (options.mode === 'poster' && includeText) {
-    drawPosterHeaderAndFooter(
-      ctx,
-      palette,
-      data,
-      cx,
-      cy,
-      discRadius,
-      width,
-      height,
-      unit,
-      legendMode,
-    )
+    drawPosterHeaderAndFooter(ctx, palette, data, layout)
   }
 
   ctx.restore()
@@ -212,12 +203,11 @@ function drawPaperBackground(
   ctx: CanvasRenderingContext2D,
   palette: PosterColorPalette,
   theme: PosterTheme,
-  width: number,
-  height: number,
-  unit: number,
+  layout: PosterComputedLayout,
   withGrain: boolean,
   withBorder: boolean,
 ): void {
+  const { width, height, frame } = layout
   ctx.fillStyle = palette.paper
   ctx.fillRect(0, 0, width, height)
 
@@ -232,15 +222,9 @@ function drawPaperBackground(
   }
 
   if (withBorder) {
-    const frameInset = Math.round(POSTER_LAYOUT.frameInset * unit)
-    ctx.strokeStyle = hexToRgba(palette.inkPrimary, POSTER_LAYOUT.frameStrokeOpacity)
-    ctx.lineWidth = Math.max(1, POSTER_LAYOUT.frameStrokeWidth * unit)
-    ctx.strokeRect(
-      frameInset + 0.5,
-      frameInset + 0.5,
-      width - frameInset * 2 - 1,
-      height - frameInset * 2 - 1,
-    )
+    ctx.strokeStyle = hexToRgba(palette.inkPrimary, frame.strokeOpacity)
+    ctx.lineWidth = frame.strokeWidth
+    ctx.strokeRect(frame.x, frame.y, frame.width, frame.height)
   }
 }
 
@@ -298,8 +282,12 @@ function drawStippledDiscoveryBand(
   R: number,
   unit: number,
   hairline: number,
+  focusRank: number | null,
 ): void {
   ctx.save()
+  if (focusRank !== null) {
+    ctx.globalAlpha = 0.28
+  }
   const stippleInner = R * DISC_RINGS.stippleInner
   const stippleOuter = R * DISC_RINGS.stippleOuter
   const seedOffset =
@@ -373,18 +361,6 @@ function drawStippledDiscoveryBand(
   ctx.restore()
 }
 
-function catmullRomValue(p0: number, p1: number, p2: number, p3: number, t: number): number {
-  const t2 = t * t
-  const t3 = t2 * t
-  return (
-    0.5 *
-    (2 * p1 +
-      (-p0 + p2) * t +
-      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
-      (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
-  )
-}
-
 function drawTopEntityGrooves(
   ctx: CanvasRenderingContext2D,
   palette: PosterColorPalette,
@@ -394,6 +370,7 @@ function drawTopEntityGrooves(
   R: number,
   unit: number,
   hairline: number,
+  focusRank: number | null,
 ): void {
   ctx.save()
   const buckets = data.buckets
@@ -405,14 +382,24 @@ function drawTopEntityGrooves(
     const rOut = R * spec.outer
     const bandMid = (rIn + rOut) / 2
     const maxBandWidth = rOut - rIn
+    const isDimmed = focusRank !== null && focusRank !== spec.rankIdx
+    const isFocused = focusRank !== null && focusRank === spec.rankIdx
+
+    ctx.save()
+    if (isDimmed) {
+      ctx.globalAlpha = 0.16
+    }
 
     ctx.beginPath()
     ctx.arc(cx, cy, bandMid, fracToRad(0), fracToRad(1))
-    ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.65)
-    ctx.lineWidth = hairline * 0.75
+    ctx.strokeStyle = hexToRgba(palette.borderHairline, isFocused ? 0.9 : 0.65)
+    ctx.lineWidth = hairline * (isFocused ? 0.95 : 0.75)
     ctx.stroke()
 
-    if (!entity || nBuckets === 0) continue
+    if (!entity || nBuckets === 0) {
+      ctx.restore()
+      continue
+    }
 
     // Group active buckets into contiguous runs for smooth radial area ribbons
     let idx = 0
@@ -490,9 +477,10 @@ function drawTopEntityGrooves(
         ctx.lineTo(cx + Math.cos(smp.theta) * r, cy + Math.sin(smp.theta) * r)
       }
       ctx.closePath()
+      const fillBaseAlpha = 0.18 + 0.42 * Math.pow(avgIntensity, 1.05)
       ctx.fillStyle = hexToRgba(
         entity.colorHex,
-        0.18 + 0.42 * Math.pow(avgIntensity, 1.05),
+        isFocused ? Math.min(0.76, fillBaseAlpha * 1.25) : fillBaseAlpha,
       )
       ctx.fill()
 
@@ -510,12 +498,13 @@ function drawTopEntityGrooves(
         ctx.arc(cx, cy, gRadius, startRad, endRad)
         ctx.strokeStyle = hexToRgba(
           entity.colorHex,
-          Math.min(0.88, 0.28 + avgIntensity * 0.56),
+          Math.min(isFocused ? 0.96 : 0.88, (0.28 + avgIntensity * 0.56) * (isFocused ? 1.15 : 1)),
         )
-        ctx.lineWidth = Math.max(0.6, 0.76 * unit)
+        ctx.lineWidth = Math.max(0.6, (isFocused ? 0.92 : 0.76) * unit)
         ctx.stroke()
       }
     }
+    ctx.restore()
   }
   ctx.restore()
 }
@@ -529,6 +518,7 @@ function drawPeakBarcodeRing(
   R: number,
   unit: number,
   hairline: number,
+  focusRank: number | null,
 ): void {
   ctx.save()
   const barcodeBaseR = R * DISC_RINGS.barcodeBase
@@ -536,9 +526,11 @@ function drawPeakBarcodeRing(
 
   ctx.beginPath()
   ctx.arc(cx, cy, barcodeBaseR, fracToRad(0), fracToRad(1))
-  ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.32)
+  ctx.strokeStyle = hexToRgba(palette.inkMuted, focusRank !== null ? 0.18 : 0.32)
   ctx.lineWidth = hairline * 0.7
   ctx.stroke()
+
+  const focusedEntity = focusRank !== null ? data.topEntities[focusRank] : null
 
   for (let i = 0; i < data.barcodePulses.length; i++) {
     const pulse = data.barcodePulses[i]!
@@ -548,14 +540,25 @@ function drawPeakBarcodeRing(
     const len = barcodeMaxLen * (0.16 + 0.84 * pulse.intensity)
     const cos = Math.cos(angle)
     const sin = Math.sin(angle)
+    const matchesFocus = focusRank !== null && pulse.dominantTopIndex === focusRank
     const color =
-      pulse.dominantTopIndex === 0 ? palette.ochre : palette.inkPrimary
+      matchesFocus && focusedEntity
+        ? focusedEntity.colorHex
+        : pulse.dominantTopIndex === 0
+          ? palette.ochre
+          : palette.inkPrimary
+    const alpha =
+      focusRank !== null
+        ? matchesFocus
+          ? Math.min(0.95, 0.42 + 0.52 * pulse.intensity)
+          : 0.1
+        : 0.22 + 0.56 * pulse.intensity
 
     ctx.beginPath()
     ctx.moveTo(cx + cos * barcodeBaseR, cy + sin * barcodeBaseR)
     ctx.lineTo(cx + cos * (barcodeBaseR + len), cy + sin * (barcodeBaseR + len))
-    ctx.strokeStyle = hexToRgba(color, 0.22 + 0.56 * pulse.intensity)
-    ctx.lineWidth = Math.max(0.65, 0.85 * unit)
+    ctx.strokeStyle = hexToRgba(color, alpha)
+    ctx.lineWidth = Math.max(0.65, (matchesFocus ? 1.05 : 0.85) * unit)
     ctx.stroke()
   }
   ctx.restore()
@@ -569,12 +572,13 @@ function drawRulerAndCrown(
   cy: number,
   R: number,
   hairline: number,
+  focusRank: number | null,
 ): void {
   ctx.save()
   const rulerR = R * 0.768
   ctx.beginPath()
   ctx.arc(cx, cy, rulerR, fracToRad(0), fracToRad(1))
-  ctx.strokeStyle = hexToRgba(palette.inkPrimary, 0.52)
+  ctx.strokeStyle = hexToRgba(palette.inkPrimary, focusRank !== null ? 0.28 : 0.52)
   ctx.lineWidth = hairline * 0.9
   ctx.stroke()
 
@@ -586,7 +590,10 @@ function drawRulerAndCrown(
     ctx.beginPath()
     ctx.moveTo(cx + Math.cos(a) * rulerR, cy + Math.sin(a) * rulerR)
     ctx.lineTo(cx + Math.cos(a) * rInner, cy + Math.sin(a) * rInner)
-    ctx.strokeStyle = hexToRgba(palette.inkPrimary, major ? 0.6 : 0.3)
+    ctx.strokeStyle = hexToRgba(
+      palette.inkPrimary,
+      (major ? 0.6 : 0.3) * (focusRank !== null ? 0.5 : 1),
+    )
     ctx.lineWidth = hairline * (major ? 1.0 : 0.75)
     ctx.stroke()
   }
@@ -614,10 +621,19 @@ function drawRulerAndCrown(
 
     if (endRad <= startRad) continue
 
+    const matchesFocus = focusRank !== null && bucket.dominantTopIndex === focusRank
+    const alpha =
+      focusRank !== null
+        ? matchesFocus
+          ? Math.min(0.96, 0.52 + 0.44 * bucket.totalIntensity)
+          : 0.12
+        : 0.34 + 0.52 * bucket.totalIntensity
+
     ctx.beginPath()
     ctx.arc(cx, cy, crownMidR, startRad, endRad)
-    ctx.strokeStyle = hexToRgba(blockHex, 0.34 + 0.52 * bucket.totalIntensity)
-    ctx.lineWidth = crownThickness * (0.55 + 0.45 * bucket.totalIntensity)
+    ctx.strokeStyle = hexToRgba(blockHex, alpha)
+    ctx.lineWidth =
+      crownThickness * (0.55 + 0.45 * bucket.totalIntensity) * (matchesFocus ? 1.12 : 1)
     ctx.stroke()
   }
   ctx.restore()
@@ -632,18 +648,23 @@ function drawDebutDiamonds(
   R: number,
   unit: number,
   hairline: number,
+  focusRank: number | null,
 ): void {
   if (!data.topEntityDebuts || data.topEntityDebuts.length === 0) return
   ctx.save()
   const rulerR = R * 0.768
-  const size = Math.max(2.6, 3.3 * unit)
+  const baseSize = Math.max(2.6, 3.3 * unit)
 
   for (const debut of data.topEntityDebuts) {
+    const matchesFocus = focusRank !== null && debut.rankIdx === focusRank
+    const isDimmed = focusRank !== null && !matchesFocus
+    const size = matchesFocus ? baseSize * 1.45 : baseSize
     const theta = fracToRad(debut.angleFrac)
     const dx = cx + Math.cos(theta) * rulerR
     const dy = cy + Math.sin(theta) * rulerR
 
     ctx.save()
+    if (isDimmed) ctx.globalAlpha = 0.18
     ctx.translate(dx, dy)
     ctx.rotate(theta + Math.PI / 4)
     ctx.beginPath()
@@ -667,9 +688,13 @@ function drawEraTransitionHatches(
   R: number,
   unit: number,
   hairline: number,
+  focusRank: number | null,
 ): void {
   if (!data.eraTransitionFracs || data.eraTransitionFracs.length === 0) return
   ctx.save()
+  if (focusRank !== null) {
+    ctx.globalAlpha = 0.25
+  }
 
   const rInner = R * (DISC_RINGS.barcodeBase - 0.004)
   const rOuter = R * 0.774
@@ -707,6 +732,7 @@ function drawContributionDotMatrix(
   R: number,
   unit: number,
   theme: PosterTheme,
+  focusRank: number | null,
 ): void {
   ctx.save()
   const dotOuterR = R * DISC_RINGS.dotOuter
@@ -730,20 +756,31 @@ function drawContributionDotMatrix(
     if (!cell.inRange || cell.minutes <= 0) {
       ctx.beginPath()
       ctx.arc(px, py, emptyPinRadius, 0, Math.PI * 2)
-      ctx.fillStyle = hexToRgba(palette.inkMuted, cell.inRange ? 0.2 : 0.1)
+      ctx.fillStyle = hexToRgba(
+        palette.inkMuted,
+        focusRank !== null ? 0.07 : cell.inRange ? 0.2 : 0.1,
+      )
       ctx.fill()
       continue
     }
 
-    const rDot = minActiveRadius + (maxDotRadius - minActiveRadius) * cell.intensity
-    const alpha = 0.38 + 0.52 * cell.intensity
+    const matchesFocus = focusRank !== null && cell.dominantTopRankIndex === focusRank
+    const isDimmed = focusRank !== null && !matchesFocus
+    const rDot =
+      (minActiveRadius + (maxDotRadius - minActiveRadius) * cell.intensity) *
+      (matchesFocus ? 1.12 : 1)
+    const alpha = isDimmed
+      ? 0.14
+      : matchesFocus
+        ? Math.min(0.98, 0.62 + 0.36 * cell.intensity)
+        : 0.38 + 0.52 * cell.intensity
     // Deepen pigment luminance on p80+ cells so high-volume days stay crisp without oversized blobs
     const inkHex =
       cell.intensity > 0.78
         ? adjustHexLuminance(cell.colorHex, theme === 'dark' ? 1.16 : 0.78)
         : cell.colorHex
 
-    if (cell.isPeakDay) {
+    if (cell.isPeakDay && !isDimmed) {
       for (const [mult, haloAlpha] of [
         [1.48, 0.42],
         [1.92, 0.18],
@@ -827,51 +864,38 @@ function drawPosterHeaderAndFooter(
   ctx: CanvasRenderingContext2D,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
-  cx: number,
-  cy: number,
-  R: number,
-  width: number,
-  height: number,
-  unit: number,
-  legendMode: LegendMode,
+  layout: PosterComputedLayout,
 ): void {
+  const { width, header, footer, colophon, annotated } = layout
   const maxTextSpan = width * 0.84
 
-  const headerFontPx = Math.round(POSTER_LAYOUT.headerFontPx * unit)
   ctx.fillStyle = palette.inkPrimary
-  ctx.font = `500 ${headerFontPx}px "Cormorant Garamond", Georgia, serif`
+  ctx.font = `500 ${header.fontPx}px "Cormorant Garamond", Georgia, serif`
   ctx.textBaseline = 'alphabetic'
   drawTrackedText(
     ctx,
     data.headerTitle.toUpperCase(),
-    cx,
-    height * POSTER_LAYOUT.headerYFrac,
-    headerFontPx * POSTER_LAYOUT.headerTrackingEm,
+    header.x,
+    header.y,
+    header.fontPx * header.trackingEm,
     maxTextSpan,
   )
 
-  const footerFontPx = Math.round(POSTER_LAYOUT.footerFontPx * unit)
   ctx.fillStyle = palette.inkPrimary
-  ctx.font = `400 ${footerFontPx}px "Source Serif 4", Georgia, serif`
-  const footerY =
-    legendMode === 'annotated'
-      ? height * 0.774
-      : legendMode === 'colophon'
-        ? height * POSTER_LAYOUT.footerYWithLegendFrac
-        : height * POSTER_LAYOUT.footerYMinimalFrac
+  ctx.font = `400 ${footer.fontPx}px "Source Serif 4", Georgia, serif`
   drawTrackedText(
     ctx,
     data.footerSubtitle.toUpperCase(),
-    cx,
-    footerY,
-    footerFontPx * POSTER_LAYOUT.footerTrackingEm,
+    footer.x,
+    footer.y,
+    footer.fontPx * footer.trackingEm,
     maxTextSpan,
   )
 
-  if (legendMode === 'colophon' && data.topEntities.length > 0) {
-    drawArchivalLegend(ctx, palette, data, cx, height * POSTER_LAYOUT.legendTopYFrac, width, unit)
-  } else if (legendMode === 'annotated') {
-    drawAnnotatedPrintExtras(ctx, palette, data, cx, cy, R, width, height, unit)
+  if (annotated.visible) {
+    drawAnnotatedPrintExtras(ctx, palette, data, layout)
+  } else if (colophon.visible && data.topEntities.length > 0) {
+    drawArchivalLegend(ctx, palette, data, layout)
   }
 }
 
@@ -879,19 +903,13 @@ function drawAnnotatedPrintExtras(
   ctx: CanvasRenderingContext2D,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
-  cx: number,
-  cy: number,
-  R: number,
-  width: number,
-  height: number,
-  unit: number,
+  layout: PosterComputedLayout,
 ): void {
+  const { cx, cy, discRadius: R, width, unit, annotated, colophon } = layout
   ctx.save()
 
   // 1. 4-corner minimal hairline callout hints
   const callouts = computeAnnotatedCallouts(cx, cy, R, width)
-  const titlePx = Math.round(11.5 * unit)
-  const linePx = Math.round(11 * unit)
   for (const c of callouts) {
     ctx.beginPath()
     ctx.moveTo(c.anchorX, c.anchorY)
@@ -903,48 +921,38 @@ function drawAnnotatedPrintExtras(
 
     ctx.textAlign = c.align
     ctx.textBaseline = 'alphabetic'
-    ctx.font = `500 ${titlePx}px "Source Serif 4", Georgia, serif`
+    ctx.font = `500 ${annotated.calloutTitleFontPx}px "Source Serif 4", Georgia, serif`
     ctx.fillStyle = palette.inkPrimary
     ctx.fillText(c.title, c.textX, c.textY - 6 * unit)
 
-    ctx.font = `400 ${linePx}px "Source Serif 4", Georgia, serif`
+    ctx.font = `400 ${annotated.calloutLineFontPx}px "Source Serif 4", Georgia, serif`
     ctx.fillStyle = palette.inkMuted
     ctx.fillText(c.lines[0], c.textX, c.textY + 13 * unit)
     ctx.fillText(c.lines[1], c.textX, c.textY + 28 * unit)
   }
 
   // 2. Hatched horizontal divider above lower editorial block
-  const divY = height * 0.798
-  const xStart = width * 0.085
-  const xEnd = width * 0.915
-  const hatchStep = 9 * unit
   ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.38)
   ctx.lineWidth = Math.max(0.75, 0.85 * unit)
-  for (let hx = xStart; hx <= xEnd; hx += hatchStep) {
+  for (let hx = annotated.dividerXStart; hx <= annotated.dividerXEnd; hx += annotated.dividerHatchStep) {
     ctx.beginPath()
-    ctx.moveTo(hx, divY + 4 * unit)
-    ctx.lineTo(hx + 4 * unit, divY - 4 * unit)
+    ctx.moveTo(hx, annotated.dividerY + annotated.dividerHatchHalfH)
+    ctx.lineTo(hx + annotated.dividerHatchDx, annotated.dividerY - annotated.dividerHatchHalfH)
     ctx.stroke()
   }
 
   // 3. Left column: 4 hatched fingerprint gauges
   const gauges = buildAnnotatedGaugeRows(data.fingerprintMetrics)
-  const gaugeLeftX = width * 0.085
-  const gaugeBarX = width * 0.255
-  const gaugeStepX = 7.5 * unit
-  const gaugeStartY = height * 0.824
-  const gaugeRowH = 23 * unit
-
   ctx.textBaseline = 'middle'
   gauges.forEach((g, idx) => {
-    const gy = gaugeStartY + idx * gaugeRowH
+    const gy = annotated.gaugeStartY + idx * annotated.gaugeRowH
     ctx.textAlign = 'left'
-    ctx.font = `400 ${Math.round(12.5 * unit)}px "Source Serif 4", Georgia, serif`
+    ctx.font = `400 ${annotated.gaugeLabelFontPx}px "Source Serif 4", Georgia, serif`
     ctx.fillStyle = palette.inkPrimary
-    ctx.fillText(g.label, gaugeLeftX, gy)
+    ctx.fillText(g.label, annotated.gaugeLeftX, gy)
 
     for (let h = 0; h < g.totalHatches; h++) {
-      const hx = gaugeBarX + h * gaugeStepX
+      const hx = annotated.gaugeBarX + h * annotated.gaugeStepX
       const active = h < g.activeHatches
       ctx.beginPath()
       ctx.moveTo(hx, gy + 5 * unit)
@@ -956,22 +964,18 @@ function drawAnnotatedPrintExtras(
       ctx.stroke()
     }
 
-    ctx.font = `400 ${Math.round(11.5 * unit)}px "Source Serif 4", Georgia, serif`
+    ctx.font = `400 ${annotated.gaugePctFontPx}px "Source Serif 4", Georgia, serif`
     ctx.fillStyle = palette.inkMuted
-    ctx.fillText(g.pctLabel, gaugeBarX + g.totalHatches * gaugeStepX + 8 * unit, gy)
+    ctx.fillText(g.pctLabel, annotated.gaugeBarX + g.totalHatches * annotated.gaugeStepX + 8 * unit, gy)
   })
 
   // 4. Right column: 1px weekly/bucket volume sparkline with peak callout
-  const sparkLeft = width * 0.56
-  const sparkRight = width * 0.915
-  const sparkTop = height * 0.822
-  const sparkBottom = height * 0.888
-  const sparkW = sparkRight - sparkLeft
-  const sparkH = sparkBottom - sparkTop
+  const sparkW = annotated.sparkRight - annotated.sparkLeft
+  const sparkH = annotated.sparkBottom - annotated.sparkTop
 
   ctx.beginPath()
-  ctx.moveTo(sparkLeft, sparkBottom)
-  ctx.lineTo(sparkRight, sparkBottom)
+  ctx.moveTo(annotated.sparkLeft, annotated.sparkBottom)
+  ctx.lineTo(annotated.sparkRight, annotated.sparkBottom)
   ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.85)
   ctx.lineWidth = Math.max(0.75, 0.9 * unit)
   ctx.stroke()
@@ -980,8 +984,8 @@ function drawAnnotatedPrintExtras(
   if (pts.length >= 2) {
     ctx.beginPath()
     for (let i = 0; i < pts.length; i++) {
-      const px = sparkLeft + (i / (pts.length - 1)) * sparkW
-      const py = sparkBottom - pts[i]! * sparkH
+      const px = annotated.sparkLeft + (i / (pts.length - 1)) * sparkW
+      const py = annotated.sparkBottom - pts[i]! * sparkH
       if (i === 0) ctx.moveTo(px, py)
       else ctx.lineTo(px, py)
     }
@@ -992,17 +996,17 @@ function drawAnnotatedPrintExtras(
 
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
-  ctx.font = `400 ${Math.round(11 * unit)}px "Source Serif 4", Georgia, serif`
+  ctx.font = `400 ${annotated.sparkLabelFontPx}px "Source Serif 4", Georgia, serif`
   ctx.fillStyle = palette.inkMuted
   ctx.fillText(
     `PEAK VOLUME · ${data.fingerprintMetrics.peakBucketLabel} (${data.fingerprintMetrics.peakBucketMinutes.toLocaleString('en-US')}m)`,
-    sparkLeft,
-    sparkTop - 8 * unit,
+    annotated.sparkLeft,
+    annotated.sparkTop - 8 * unit,
   )
 
   // 5. Compact bottom colophon
-  if (data.topEntities.length > 0) {
-    drawArchivalLegend(ctx, palette, data, cx, height * 0.922, width, unit)
+  if (colophon.visible && data.topEntities.length > 0) {
+    drawArchivalLegend(ctx, palette, data, layout)
   }
 
   ctx.restore()
@@ -1012,35 +1016,30 @@ function drawArchivalLegend(
   ctx: CanvasRenderingContext2D,
   palette: PosterColorPalette,
   data: AggregatedPosterData,
-  cx: number,
-  topY: number,
-  posterWidth: number,
-  unit: number,
+  layout: PosterComputedLayout,
 ): void {
+  const { cx, width: posterWidth, unit, colophon } = layout
   ctx.save()
 
-  const ruleHalfW = POSTER_LAYOUT.legendRuleHalfWidthPx * unit
-  const ruleY = topY - POSTER_LAYOUT.legendRuleOffsetPx * unit
   ctx.beginPath()
-  ctx.moveTo(cx - ruleHalfW, ruleY)
-  ctx.lineTo(cx + ruleHalfW, ruleY)
+  ctx.moveTo(colophon.ruleX1, colophon.ruleY)
+  ctx.lineTo(colophon.ruleX2, colophon.ruleY)
   ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.95)
   ctx.lineWidth = Math.max(1, 0.9 * unit)
   ctx.stroke()
 
-  const fontPx = Math.round(POSTER_LAYOUT.legendFontPx * unit)
-  ctx.font = `400 ${fontPx}px "Source Serif 4", Georgia, serif`
+  ctx.font = `400 ${colophon.fontPx}px "Source Serif 4", Georgia, serif`
   ctx.textBaseline = 'middle'
 
   const rows = formatColophonRows(data.topEntities)
-  const dotR = POSTER_LAYOUT.legendDotRadiusPx * unit
-  const itemGap = POSTER_LAYOUT.legendItemGapPx * unit
-  const swatchGap = POSTER_LAYOUT.legendSwatchGapPx * unit
-  const rowGap = POSTER_LAYOUT.legendRowGapPx * unit
+  const dotR = colophon.dotRadius
+  const itemGap = colophon.itemGap
+  const swatchGap = colophon.swatchGap
+  const rowGap = colophon.rowGap
   const maxContentW = posterWidth * 0.84
 
   rows.forEach((row, rIdx) => {
-    const y = topY + 8 * unit + rIdx * rowGap
+    const y = colophon.topY + 8 * unit + rIdx * rowGap
     const itemWidths = row.map(
       (f) => dotR * 2 + swatchGap + ctx.measureText(f.text).width,
     )
@@ -1076,11 +1075,12 @@ function drawArchivalLegend(
 }
 
 /**
- * Render an offscreen 3600x4800 (12x16" @ 300 DPI) print-ready PNG Blob and trigger download.
+ * Render an offscreen high-resolution print-ready PNG Blob matching the selected format and trigger download.
  */
 export async function exportHighResPosterPng(
   data: AggregatedPosterData,
   legend: boolean | LegendMode,
+  format: PosterFormat = 'poster-3-4',
 ): Promise<void> {
   if (typeof document === 'undefined') return
 
@@ -1088,19 +1088,21 @@ export async function exportHighResPosterPng(
     await document.fonts.ready
   }
 
+  const spec = POSTER_FORMATS[format]
   const canvas = document.createElement('canvas')
-  canvas.width = PRINT_EXPORT_WIDTH
-  canvas.height = PRINT_EXPORT_HEIGHT
+  canvas.width = spec.exportWidth
+  canvas.height = spec.exportHeight
 
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Could not initialize 300-DPI export canvas.')
+  if (!ctx) throw new Error('Could not initialize high-resolution export canvas.')
 
   const legendMode: LegendMode =
     typeof legend === 'boolean' ? (legend ? 'colophon' : 'minimal') : legend
 
   renderVinylArtwork(ctx, data, {
-    width: PRINT_EXPORT_WIDTH,
+    width: spec.exportWidth,
     mode: 'poster',
+    format,
     theme: data.theme,
     legendMode,
     paperGrain: true,
@@ -1111,14 +1113,7 @@ export async function exportHighResPosterPng(
   )
   if (!blob) throw new Error('Failed to encode high-resolution PNG.')
 
-  const baseSlug =
-    data.scope === 'rolling12'
-      ? 'the-last-12-months'
-      : data.scope === 'all' && data.yearsCovered.length > 1
-        ? 'the-years-in-sound'
-        : `how-${data.yearsCovered[0] ?? 'rotation'}-sounded`
-  const themeSuffix = data.theme === 'dark' ? '-dark' : ''
-  const filename = `${baseSlug}${themeSuffix}-300dpi.png`
+  const filename = buildPosterExportFilename(data, format, 'png')
 
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')

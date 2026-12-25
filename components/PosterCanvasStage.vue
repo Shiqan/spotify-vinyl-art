@@ -6,28 +6,36 @@ import {
   type PosterHoverInspection,
 } from '~/utils/poster/hitTest'
 import {
+  POSTER_FORMATS,
   POSTER_LAYOUT,
-  POSTER_VIEWBOX,
+  TOP_GROOVE_BANDS,
   buildAnnotatedGaugeRows,
   buildOpenDiscArcPath,
   computeAnnotatedCallouts,
   computePerimeterElements,
-  computePosterGeometry,
+  computePosterLayout,
   computeSeamMicroLabels,
   formatColophonRows,
   fracToRad,
   type LegendMode,
+  type PosterFormat,
 } from '~/utils/poster/layout'
 import { renderVinylArtwork } from '~/utils/poster/renderVinylPoster'
 
-const props = defineProps<{
-  data: AggregatedPosterData
-  legendMode: LegendMode
-  sweepAngleFrac?: number | null
-}>()
-
-const VIEW_W = POSTER_VIEWBOX.width
-const VIEW_H = POSTER_VIEWBOX.height
+const props = withDefaults(
+  defineProps<{
+    data: AggregatedPosterData
+    legendMode: LegendMode
+    format?: PosterFormat
+    sweepAngleFrac?: number | null
+    highlightedRankIdx?: number | null
+  }>(),
+  {
+    format: 'poster-3-4',
+    sweepAngleFrac: null,
+    highlightedRankIdx: null,
+  },
+)
 
 const stageWrapRef = ref<HTMLElement | null>(null)
 const containerRef = ref<HTMLElement | null>(null)
@@ -39,72 +47,93 @@ const isTouchPinned = ref(false)
 let resizeObserver: ResizeObserver | null = null
 let resizeRafId: number | null = null
 
-const geometry = computed(() =>
-  computePosterGeometry(VIEW_W, 'poster', props.legendMode),
+const formatSpec = computed(() => POSTER_FORMATS[props.format])
+
+const layout = computed(() =>
+  computePosterLayout(
+    formatSpec.value.viewBoxWidth,
+    'poster',
+    props.legendMode,
+    props.format,
+  ),
 )
 
 const svgPerimeter = computed(() => {
-  const { cx, cy, discRadius } = geometry.value
-  return computePerimeterElements(props.data, cx, cy, discRadius, 1)
+  const { cx, cy, discRadius, unit } = layout.value
+  return computePerimeterElements(props.data, cx, cy, discRadius, unit)
 })
 
 const openDiscArcPath = computed(() => {
-  const { cx, cy, discRadius } = geometry.value
+  const { cx, cy, discRadius } = layout.value
   return buildOpenDiscArcPath(cx, cy, discRadius)
 })
 
 const seamMicroLabels = computed(() => {
-  const { cx, cy, discRadius } = geometry.value
+  const { cx, cy, discRadius } = layout.value
   return computeSeamMicroLabels(cx, cy, discRadius)
 })
 
 const legendRows = computed(() =>
-  props.legendMode !== 'minimal' ? formatColophonRows(props.data.topEntities) : [],
+  layout.value.colophon.visible ? formatColophonRows(props.data.topEntities) : [],
 )
 
 const annotatedCallouts = computed(() => {
-  if (props.legendMode !== 'annotated') return []
-  const { cx, cy, discRadius } = geometry.value
-  return computeAnnotatedCallouts(cx, cy, discRadius, VIEW_W)
+  if (!layout.value.annotated.visible) return []
+  const { cx, cy, discRadius, width } = layout.value
+  return computeAnnotatedCallouts(cx, cy, discRadius, width)
 })
 
 const annotatedGauges = computed(() =>
-  props.legendMode === 'annotated'
+  layout.value.annotated.visible
     ? buildAnnotatedGaugeRows(props.data.fingerprintMetrics)
     : [],
 )
 
 const annotatedDividerHatches = computed(() => {
-  if (props.legendMode !== 'annotated') return []
+  const ann = layout.value.annotated
+  if (!ann.visible) return []
   const items: number[] = []
-  for (let x = VIEW_W * 0.085; x <= VIEW_W * 0.915; x += 9) {
+  for (let x = ann.dividerXStart; x <= ann.dividerXEnd; x += ann.dividerHatchStep) {
     items.push(x)
   }
   return items
 })
 
 const sparklinePath = computed(() => {
-  if (props.legendMode !== 'annotated') return ''
+  const ann = layout.value.annotated
+  if (!ann.visible) return ''
   const pts = props.data.fingerprintMetrics.volumeSparkline
   if (pts.length < 2) return ''
-  const left = VIEW_W * 0.56
-  const right = VIEW_W * 0.915
-  const top = VIEW_H * 0.822
-  const bottom = VIEW_H * 0.888
-  const w = right - left
-  const h = bottom - top
+  const w = ann.sparkRight - ann.sparkLeft
+  const h = ann.sparkBottom - ann.sparkTop
   return pts
     .map((v, i) => {
-      const x = left + (i / (pts.length - 1)) * w
-      const y = bottom - v * h
+      const x = ann.sparkLeft + (i / (pts.length - 1)) * w
+      const y = ann.sparkBottom - v * h
       return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`
     })
     .join(' ')
 })
 
+const highlightedGrooveRing = computed(() => {
+  const rankIdx = props.highlightedRankIdx
+  if (rankIdx === null || rankIdx === undefined) return null
+  const band = TOP_GROOVE_BANDS[rankIdx]
+  const entity = props.data.topEntities[rankIdx]
+  if (!band || !entity) return null
+  const { cx, cy, discRadius: R } = layout.value
+  return {
+    cx,
+    cy,
+    innerR: R * band.inner,
+    outerR: R * band.outer,
+    colorHex: entity.colorHex,
+  }
+})
+
 const sweepLineCoords = computed(() => {
   if (props.sweepAngleFrac === null || props.sweepAngleFrac === undefined) return null
-  const { cx, cy, discRadius: R } = geometry.value
+  const { cx, cy, discRadius: R } = layout.value
   const theta = fracToRad(props.sweepAngleFrac)
   return {
     x1: cx + Math.cos(theta) * R * 0.03,
@@ -122,7 +151,7 @@ const sweepInspection = computed<PosterHoverInspection | null>(() => {
   ) {
     return null
   }
-  const { cx, cy, discRadius: R } = geometry.value
+  const { cx, cy, discRadius: R, width } = layout.value
   const theta = fracToRad(props.sweepAngleFrac)
   // Sample the Dominant Crown ring so the sweep reads out the active period & leader
   return hitTestPosterPoint(
@@ -130,7 +159,8 @@ const sweepInspection = computed<PosterHoverInspection | null>(() => {
     cy + Math.sin(theta) * R * 0.798,
     props.data,
     props.legendMode,
-    VIEW_W,
+    width,
+    props.format,
   )
 })
 
@@ -149,7 +179,7 @@ const highlightSectorPath = computed<string | null>(() => {
     return null
   }
 
-  const { cx, cy } = geometry.value
+  const { cx, cy } = layout.value
   const a0 = fracToRad(startAngleFrac)
   const a1 = fracToRad(endAngleFrac)
   const largeArc = endAngleFrac - startAngleFrac > 0.5 ? 1 : 0
@@ -200,11 +230,12 @@ function inspectAtClientPoint(clientX: number, clientY: number): PosterHoverInsp
 
   pointerPct.value = { x: relX * 100, y: relY * 100 }
   return hitTestPosterPoint(
-    relX * VIEW_W,
-    relY * VIEW_H,
+    relX * layout.value.width,
+    relY * layout.value.height,
     props.data,
     props.legendMode,
-    VIEW_W,
+    layout.value.width,
+    props.format,
   )
 }
 
@@ -257,9 +288,8 @@ function redrawCanvas(): void {
   if (rect.width < 20) return
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
-  // Align width to multiple of 3 so 3:4 height is an exact integer without subpixel drift
-  const targetWidth = Math.max(600, Math.round((rect.width * dpr) / 3) * 3)
-  const targetHeight = (targetWidth * 4) / 3
+  const targetWidth = Math.max(600, Math.round(rect.width * dpr))
+  const targetHeight = Math.round(targetWidth / formatSpec.value.aspectRatio)
 
   if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
     canvas.width = targetWidth
@@ -272,10 +302,12 @@ function redrawCanvas(): void {
   renderVinylArtwork(ctx, props.data, {
     width: targetWidth,
     mode: 'poster',
+    format: props.format,
     theme: props.data.theme,
     legendMode: props.legendMode,
     paperGrain: true,
     includeTypographyAndTicks: false,
+    highlightedRankIdx: props.highlightedRankIdx,
   })
 }
 
@@ -288,11 +320,18 @@ function scheduleRedraw(): void {
 }
 
 watch(
-  () => [props.data, props.legendMode],
+  () => [props.data, props.legendMode, props.format],
   async () => {
     dismissInspection()
     await nextTick()
     redrawCanvas()
+  },
+)
+
+watch(
+  () => props.highlightedRankIdx,
+  () => {
+    scheduleRedraw()
   },
 )
 
@@ -329,6 +368,7 @@ onBeforeUnmount(() => {
       ref="containerRef"
       class="poster-sheet"
       :class="{ 'is-inspecting': Boolean(hoverInspection) }"
+      :style="{ aspectRatio: `${layout.width} / ${layout.height}` }"
       :aria-label="`${data.headerTitle} — ${data.footerSubtitle}`"
       @pointermove="handlePointerMove"
       @pointerdown="handlePointerDown"
@@ -340,28 +380,29 @@ onBeforeUnmount(() => {
       <!-- Razor-sharp Vector SVG layer (DESIGN.md §6): 1px frame, calendar axis, date labels, header, footer & hover highlights -->
       <svg
         class="poster-svg-layer"
-        :viewBox="`0 0 ${VIEW_W} ${VIEW_H}`"
+        :viewBox="`0 0 ${layout.width} ${layout.height}`"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
       >
         <!-- Outer 1px archival print hairline frame -->
         <rect
-          :x="POSTER_LAYOUT.frameInset + 0.5"
-          :y="POSTER_LAYOUT.frameInset + 0.5"
-          :width="VIEW_W - POSTER_LAYOUT.frameInset * 2 - 1"
-          :height="VIEW_H - POSTER_LAYOUT.frameInset * 2 - 1"
+          :x="layout.frame.x"
+          :y="layout.frame.y"
+          :width="layout.frame.width"
+          :height="layout.frame.height"
           fill="none"
           stroke="var(--ink-primary)"
-          :stroke-opacity="POSTER_LAYOUT.frameStrokeOpacity"
-          :stroke-width="POSTER_LAYOUT.frameStrokeWidth"
+          :stroke-opacity="layout.frame.strokeOpacity"
+          :stroke-width="layout.frame.strokeWidth"
         />
 
         <!-- Header -->
         <text
-          :x="VIEW_W / 2"
-          :y="VIEW_H * POSTER_LAYOUT.headerYFrac"
+          :x="layout.header.x"
+          :y="layout.header.y"
           text-anchor="middle"
           class="poster-svg-header"
+          :style="{ fontSize: `${layout.header.fontPx}px` }"
         >
           {{ data.headerTitle.toUpperCase() }}
         </text>
@@ -372,7 +413,7 @@ onBeforeUnmount(() => {
           fill="none"
           stroke="var(--ink-primary)"
           :stroke-opacity="POSTER_LAYOUT.perimeterStrokeOpacity"
-          :stroke-width="POSTER_LAYOUT.perimeterStrokeWidth"
+          :stroke-width="Math.max(1, POSTER_LAYOUT.perimeterStrokeWidth * layout.unit)"
         />
 
         <!-- Radial Scale Micro-Labels inside the 12 o'clock seam -->
@@ -385,6 +426,7 @@ onBeforeUnmount(() => {
             text-anchor="middle"
             dominant-baseline="central"
             class="poster-svg-seam-label"
+            :style="{ fontSize: `${Math.max(8, Math.round(9.5 * layout.unit))}px` }"
           >
             {{ sl.text }}
           </text>
@@ -414,17 +456,47 @@ onBeforeUnmount(() => {
             text-anchor="middle"
             dominant-baseline="central"
             :class="['poster-svg-date-label', { 'is-year': lbl.isYear }]"
+            :style="{
+              fontSize: `${Math.round((lbl.isYear ? POSTER_LAYOUT.yearLabelFontPx : POSTER_LAYOUT.monthLabelFontPx) * layout.unit)}px`,
+            }"
           >
             {{ lbl.text }}
           </text>
         </g>
 
-        <!-- Interactive Section & Time-Slice Highlight Overlay (screen only, never in 300-DPI export) -->
+        <!-- Cross-Highlight Concentric Groove Ring when hovering/pinning a Top-5 entity in the ledger -->
+        <g
+          v-if="highlightedGrooveRing && !activeInspection"
+          class="poster-svg-cross-highlight"
+        >
+          <circle
+            :cx="highlightedGrooveRing.cx"
+            :cy="highlightedGrooveRing.cy"
+            :r="highlightedGrooveRing.innerR"
+            fill="none"
+            :stroke="highlightedGrooveRing.colorHex"
+            stroke-opacity="0.58"
+            stroke-width="1.25"
+            stroke-dasharray="5 3"
+          />
+          <circle
+            :cx="highlightedGrooveRing.cx"
+            :cy="highlightedGrooveRing.cy"
+            :r="highlightedGrooveRing.outerR"
+            fill="none"
+            :stroke="highlightedGrooveRing.colorHex"
+            stroke-opacity="0.58"
+            stroke-width="1.25"
+            stroke-dasharray="5 3"
+          />
+        </g>
+
+        <!-- Interactive Section & Time-Slice Highlight Overlay (screen only, never in export) -->
         <g v-if="activeInspection" class="poster-svg-highlight">
           <circle
             v-if="Math.abs(activeInspection.highlight.outerR - activeInspection.highlight.innerR) < 0.5"
-            :cx="geometry.cx"
-            :cy="geometry.cy"
+            :cx="layout.cx"
+            :cy="layout.cy"
             :r="activeInspection.highlight.outerR"
             fill="none"
             :stroke="activeInspection.accentColor"
@@ -435,8 +507,8 @@ onBeforeUnmount(() => {
 
           <template v-else>
             <circle
-              :cx="geometry.cx"
-              :cy="geometry.cy"
+              :cx="layout.cx"
+              :cy="layout.cy"
               :r="activeInspection.highlight.innerR"
               fill="none"
               :stroke="activeInspection.accentColor"
@@ -445,8 +517,8 @@ onBeforeUnmount(() => {
               stroke-dasharray="5 3"
             />
             <circle
-              :cx="geometry.cx"
-              :cy="geometry.cy"
+              :cx="layout.cx"
+              :cy="layout.cy"
               :r="activeInspection.highlight.outerR"
               fill="none"
               :stroke="activeInspection.accentColor"
@@ -500,51 +572,49 @@ onBeforeUnmount(() => {
 
         <!-- Footer -->
         <text
-          :x="VIEW_W / 2"
-          :y="
-            legendMode === 'annotated'
-              ? VIEW_H * 0.774
-              : legendMode === 'colophon'
-                ? VIEW_H * POSTER_LAYOUT.footerYWithLegendFrac
-                : VIEW_H * POSTER_LAYOUT.footerYMinimalFrac
-          "
+          :x="layout.footer.x"
+          :y="layout.footer.y"
           text-anchor="middle"
           class="poster-svg-footer tabular-nums"
+          :style="{ fontSize: `${layout.footer.fontPx}px` }"
         >
           {{ data.footerSubtitle.toUpperCase() }}
         </text>
 
         <!-- Optional Annotated Print Callouts, Hatched Fingerprint Gauges & Sparkline -->
-        <g v-if="legendMode === 'annotated'" class="poster-svg-annotated">
+        <g v-if="layout.annotated.visible" class="poster-svg-annotated">
           <g v-for="c in annotatedCallouts" :key="c.key">
             <polyline
               :points="`${c.anchorX.toFixed(1)},${c.anchorY.toFixed(1)} ${c.elbowX.toFixed(1)},${c.elbowY.toFixed(1)} ${c.textX.toFixed(1)},${c.elbowY.toFixed(1)}`"
               fill="none"
               stroke="var(--ink-muted)"
               stroke-opacity="0.45"
-              stroke-width="0.9"
+              :stroke-width="Math.max(0.75, 0.85 * layout.unit)"
             />
             <text
               :x="c.textX"
-              :y="c.textY - 6"
+              :y="c.textY - 6 * layout.unit"
               :text-anchor="c.align === 'left' ? 'start' : 'end'"
               class="annotated-callout-title"
+              :style="{ fontSize: `${layout.annotated.calloutTitleFontPx}px` }"
             >
               {{ c.title }}
             </text>
             <text
               :x="c.textX"
-              :y="c.textY + 13"
+              :y="c.textY + 13 * layout.unit"
               :text-anchor="c.align === 'left' ? 'start' : 'end'"
               class="annotated-callout-line"
+              :style="{ fontSize: `${layout.annotated.calloutLineFontPx}px` }"
             >
               {{ c.lines[0] }}
             </text>
             <text
               :x="c.textX"
-              :y="c.textY + 28"
+              :y="c.textY + 28 * layout.unit"
               :text-anchor="c.align === 'left' ? 'start' : 'end'"
               class="annotated-callout-line"
+              :style="{ fontSize: `${layout.annotated.calloutLineFontPx}px` }"
             >
               {{ c.lines[1] }}
             </text>
@@ -556,41 +626,43 @@ onBeforeUnmount(() => {
               v-for="(hx, i) in annotatedDividerHatches"
               :key="`dh-${i}`"
               :x1="hx"
-              :y1="VIEW_H * 0.798 + 4"
-              :x2="hx + 4"
-              :y2="VIEW_H * 0.798 - 4"
+              :y1="layout.annotated.dividerY + layout.annotated.dividerHatchHalfH"
+              :x2="hx + layout.annotated.dividerHatchDx"
+              :y2="layout.annotated.dividerY - layout.annotated.dividerHatchHalfH"
               stroke="var(--ink-muted)"
               stroke-opacity="0.38"
-              stroke-width="0.85"
+              :stroke-width="Math.max(0.75, 0.85 * layout.unit)"
             />
           </g>
 
           <!-- Hatched Fingerprint Gauges -->
           <g v-for="(g, gIdx) in annotatedGauges" :key="g.key">
             <text
-              :x="VIEW_W * 0.085"
-              :y="VIEW_H * 0.824 + gIdx * 23"
+              :x="layout.annotated.gaugeLeftX"
+              :y="layout.annotated.gaugeStartY + gIdx * layout.annotated.gaugeRowH"
               dominant-baseline="central"
               class="annotated-gauge-label"
+              :style="{ fontSize: `${layout.annotated.gaugeLabelFontPx}px` }"
             >
               {{ g.label }}
             </text>
             <line
               v-for="h in g.totalHatches"
               :key="`${g.key}-${h}`"
-              :x1="VIEW_W * 0.255 + (h - 1) * 7.5"
-              :y1="VIEW_H * 0.824 + gIdx * 23 + 5"
-              :x2="VIEW_W * 0.255 + (h - 1) * 7.5 + 3.8"
-              :y2="VIEW_H * 0.824 + gIdx * 23 - 5"
+              :x1="layout.annotated.gaugeBarX + (h - 1) * layout.annotated.gaugeStepX"
+              :y1="layout.annotated.gaugeStartY + gIdx * layout.annotated.gaugeRowH + 5 * layout.unit"
+              :x2="layout.annotated.gaugeBarX + (h - 1) * layout.annotated.gaugeStepX + 3.8 * layout.unit"
+              :y2="layout.annotated.gaugeStartY + gIdx * layout.annotated.gaugeRowH - 5 * layout.unit"
               :stroke="h <= g.activeHatches ? 'var(--accent-terracotta)' : 'var(--border-hairline)'"
               :stroke-opacity="h <= g.activeHatches ? 0.45 + 0.5 * ((h - 1) / g.totalHatches) : 0.6"
-              stroke-width="1.35"
+              :stroke-width="Math.max(1, 1.35 * layout.unit)"
             />
             <text
-              :x="VIEW_W * 0.255 + g.totalHatches * 7.5 + 8"
-              :y="VIEW_H * 0.824 + gIdx * 23"
+              :x="layout.annotated.gaugeBarX + g.totalHatches * layout.annotated.gaugeStepX + 8 * layout.unit"
+              :y="layout.annotated.gaugeStartY + gIdx * layout.annotated.gaugeRowH"
               dominant-baseline="central"
               class="annotated-gauge-pct tabular-nums"
+              :style="{ fontSize: `${layout.annotated.gaugePctFontPx}px` }"
             >
               {{ g.pctLabel }}
             </text>
@@ -598,47 +670,52 @@ onBeforeUnmount(() => {
 
           <!-- Macro Volume Sparkline -->
           <line
-            :x1="VIEW_W * 0.56"
-            :y1="VIEW_H * 0.888"
-            :x2="VIEW_W * 0.915"
-            :y2="VIEW_H * 0.888"
+            :x1="layout.annotated.sparkLeft"
+            :y1="layout.annotated.sparkBottom"
+            :x2="layout.annotated.sparkRight"
+            :y2="layout.annotated.sparkBottom"
             stroke="var(--border-hairline)"
-            stroke-width="0.9"
+            :stroke-width="Math.max(0.75, 0.9 * layout.unit)"
           />
           <path
             v-if="sparklinePath"
             :d="sparklinePath"
             fill="none"
             stroke="var(--accent-terracotta)"
-            stroke-width="1.3"
+            :stroke-width="Math.max(1, 1.3 * layout.unit)"
             stroke-linejoin="round"
           />
           <text
-            :x="VIEW_W * 0.56"
-            :y="VIEW_H * 0.822 - 8"
+            :x="layout.annotated.sparkLeft"
+            :y="layout.annotated.sparkTop - 8 * layout.unit"
             class="annotated-spark-label tabular-nums"
+            :style="{ fontSize: `${layout.annotated.sparkLabelFontPx}px` }"
           >
             PEAK VOLUME · {{ data.fingerprintMetrics.peakBucketLabel }} ({{ data.fingerprintMetrics.peakBucketMinutes.toLocaleString('en-US') }}m)
           </text>
         </g>
 
         <!-- Optional Toggleable Archival Colophon Legend -->
-        <g v-if="legendMode !== 'minimal' && legendRows.length > 0" class="poster-svg-legend">
+        <g v-if="layout.colophon.visible && legendRows.length > 0" class="poster-svg-legend">
           <line
-            :x1="VIEW_W / 2 - POSTER_LAYOUT.legendRuleHalfWidthPx"
-            :y1="(legendMode === 'annotated' ? VIEW_H * 0.922 : VIEW_H * POSTER_LAYOUT.legendTopYFrac) - POSTER_LAYOUT.legendRuleOffsetPx"
-            :x2="VIEW_W / 2 + POSTER_LAYOUT.legendRuleHalfWidthPx"
-            :y2="(legendMode === 'annotated' ? VIEW_H * 0.922 : VIEW_H * POSTER_LAYOUT.legendTopYFrac) - POSTER_LAYOUT.legendRuleOffsetPx"
+            :x1="layout.colophon.ruleX1"
+            :y1="layout.colophon.ruleY"
+            :x2="layout.colophon.ruleX2"
+            :y2="layout.colophon.ruleY"
             stroke="var(--border-hairline)"
-            stroke-width="1"
+            :stroke-width="Math.max(1, 0.9 * layout.unit)"
           />
           <foreignObject
-            :x="VIEW_W * 0.06"
-            :y="(legendMode === 'annotated' ? VIEW_H * 0.922 : VIEW_H * POSTER_LAYOUT.legendTopYFrac) - 4"
-            :width="VIEW_W * 0.88"
-            height="96"
+            :x="layout.width * 0.06"
+            :y="layout.colophon.topY - 4 * layout.unit"
+            :width="layout.width * 0.88"
+            :height="96 * layout.unit"
           >
-            <div xmlns="http://www.w3.org/1999/xhtml" class="svg-colophon-wrap">
+            <div
+              xmlns="http://www.w3.org/1999/xhtml"
+              class="svg-colophon-wrap"
+              :style="{ fontSize: `${layout.colophon.fontPx}px` }"
+            >
               <div
                 v-for="(row, rIdx) in legendRows"
                 :key="rIdx"
@@ -648,6 +725,10 @@ onBeforeUnmount(() => {
                   v-for="entry in row"
                   :key="entry.rank"
                   class="svg-colophon-item"
+                  :class="{
+                    'is-dimmed': highlightedRankIdx !== null && highlightedRankIdx !== entry.rank - 1,
+                    'is-highlighted': highlightedRankIdx === entry.rank - 1,
+                  }"
                 >
                   <span
                     class="svg-colophon-dot"
@@ -836,6 +917,15 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  transition: opacity 0.16s ease, color 0.16s ease;
+}
+
+.svg-colophon-item.is-dimmed {
+  opacity: 0.28;
+}
+
+.svg-colophon-item.is-highlighted {
+  color: var(--ink-primary);
 }
 
 .svg-colophon-dot {
