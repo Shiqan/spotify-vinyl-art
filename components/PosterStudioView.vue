@@ -1567,6 +1567,7 @@ function onReplaceChange(e: Event): void {
   text-align: center;
   font-size: 0.75rem;
   color: var(--ink-muted);
+  text-wrap: balance;
 }
 
 @media (max-width: 960px) {

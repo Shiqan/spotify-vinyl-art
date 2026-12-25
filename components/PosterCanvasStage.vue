@@ -840,7 +840,10 @@ onBeforeUnmount(() => {
       <div
         v-if="activeInspection"
         class="poster-loupe-card"
-        :class="{ 'is-touch-docked': isTouchPinned || (!hoverInspection && Boolean(sweepInspection)) }"
+        :class="{
+          'is-touch-docked': isTouchPinned,
+          'is-sweep-docked': !hoverInspection && Boolean(sweepInspection),
+        }"
         :style="placardStyle"
       >
         <div class="loupe-title-row">
@@ -1057,6 +1060,16 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 
+.poster-loupe-card.is-sweep-docked {
+  left: 14px !important;
+  top: 14px !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 268px;
+  transform: none !important;
+  pointer-events: none;
+}
+
 .loupe-title-row {
   display: flex;
   align-items: center;
@@ -1133,7 +1146,8 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
-  .poster-loupe-card {
+  .poster-loupe-card,
+  .poster-loupe-card.is-sweep-docked {
     position: relative;
     left: auto !important;
     right: auto !important;

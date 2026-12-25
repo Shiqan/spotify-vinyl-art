@@ -711,8 +711,8 @@ export function computeAnnotatedCallouts(
   R: number,
   posterWidth: number,
 ): AnnotatedCallout[] {
-  const leftX = posterWidth * 0.068
-  const rightX = posterWidth * 0.932
+  const leftX = posterWidth * 0.075
+  const rightX = posterWidth * 0.925
   const specs: {
     key: string
     align: 'left' | 'right'

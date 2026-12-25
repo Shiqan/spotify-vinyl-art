@@ -321,7 +321,7 @@ function onDropzonePointerLeave(e: PointerEvent): void {
 .editorial-column {
   display: flex;
   justify-content: flex-end;
-  padding: 56px 48px 56px 64px;
+  padding: 40px 48px 40px 64px;
   z-index: 2;
 }
 
