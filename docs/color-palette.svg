@@ -1,41 +1,126 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="270" viewBox="0 0 760 270">
-  <rect width="760" height="270" rx="12" fill="#F4EFE6"/>
-  <g font-family="sans-serif" fill="#2A2622">
-    <text x="24" y="34" font-size="18" font-weight="bold">YEARS IN ROTATION — COLOR SYSTEM</text>
-    <text x="24" y="55" font-size="11" fill="#6E665E">ARCHIVAL PAPER · PRINTMAKING INKS · VINYL</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="456" viewBox="0 0 840 456">
+  <defs>
+    <style>
+      .title { font-family: Georgia, "Times New Roman", serif; font-size: 17px; font-weight: bold; letter-spacing: 0.06em; }
+      .sub { font-family: Georgia, "Times New Roman", serif; font-size: 11px; letter-spacing: 0.08em; }
+      .section { font-family: Georgia, "Times New Roman", serif; font-size: 11px; font-weight: bold; letter-spacing: 0.1em; }
+      .label { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 11px; }
+      .hex { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; }
+    </style>
+  </defs>
+
+  <!-- Light Stock Half (Cream) -->
+  <rect x="0" y="0" width="840" height="228" rx="12" fill="#F4EFE6"/>
+  <rect x="0" y="216" width="840" height="12" fill="#F4EFE6"/>
+
+  <text x="24" y="32" class="title" fill="#2A2622">SPOTIFY VINYL ART — COLOR SYSTEM</text>
+  <text x="24" y="50" class="sub" fill="#6E665E">CREAM STOCK (LIGHT) · ARCHIVAL PAPER &amp; TOP-5 PRINTMAKING INKS</text>
+
+  <!-- Light Core Row -->
+  <g transform="translate(24 64)">
+    <rect width="186" height="40" rx="6" fill="#F4EFE6" stroke="#D8D0C4"/>
+    <text x="2" y="55" class="label" fill="#2A2622">Paper</text>
+    <text x="184" y="55" text-anchor="end" class="hex" fill="#6E665E">#F4EFE6</text>
   </g>
-  <g font-family="sans-serif" font-size="12">
-    <g transform="translate(24 76)">
-      <rect width="164" height="66" rx="6" fill="#F4EFE6" stroke="#D8D0C4"/>
-      <text x="10" y="88" fill="#2A2622">Paper · #F4EFE6</text>
-    </g>
-    <g transform="translate(208 76)">
-      <rect width="164" height="66" rx="6" fill="#2A2622"/>
-      <text x="10" y="88" fill="#2A2622">Primary · #2A2622</text>
-    </g>
-    <g transform="translate(392 76)">
-      <rect width="164" height="66" rx="6" fill="#6E665E"/>
-      <text x="10" y="88" fill="#2A2622">Muted · #6E665E</text>
-    </g>
-    <g transform="translate(576 76)">
-      <rect width="164" height="66" rx="6" fill="#D8D0C4"/>
-      <text x="10" y="88" fill="#2A2622">Border · #D8D0C4</text>
-    </g>
-    <g transform="translate(24 176)">
-      <rect width="164" height="42" rx="6" fill="#B55D4C"/>
-      <text x="10" y="61" fill="#2A2622">Terracotta · #B55D4C</text>
-    </g>
-    <g transform="translate(208 176)">
-      <rect width="164" height="42" rx="6" fill="#7B5D8A"/>
-      <text x="10" y="61" fill="#2A2622">Plum · #7B5D8A</text>
-    </g>
-    <g transform="translate(392 176)">
-      <rect width="164" height="42" rx="6" fill="#C99A3B"/>
-      <text x="10" y="61" fill="#2A2622">Ochre · #C99A3B</text>
-    </g>
-    <g transform="translate(576 176)">
-      <rect width="164" height="42" rx="6" fill="#6A8478"/>
-      <text x="10" y="61" fill="#2A2622">Sage · #6A8478</text>
-    </g>
+  <g transform="translate(226 64)">
+    <rect width="186" height="40" rx="6" fill="#2A2622"/>
+    <text x="2" y="55" class="label" fill="#2A2622">Primary Ink</text>
+    <text x="184" y="55" text-anchor="end" class="hex" fill="#6E665E">#2A2622</text>
+  </g>
+  <g transform="translate(428 64)">
+    <rect width="186" height="40" rx="6" fill="#6E665E"/>
+    <text x="2" y="55" class="label" fill="#2A2622">Muted Ink</text>
+    <text x="184" y="55" text-anchor="end" class="hex" fill="#6E665E">#6E665E</text>
+  </g>
+  <g transform="translate(630 64)">
+    <rect width="186" height="40" rx="6" fill="#D8D0C4"/>
+    <text x="2" y="55" class="label" fill="#2A2622">Hairline Border</text>
+    <text x="184" y="55" text-anchor="end" class="hex" fill="#6E665E">#D8D0C4</text>
+  </g>
+
+  <!-- Light Top-5 Inks Row -->
+  <g transform="translate(24 142)">
+    <rect width="146" height="40" rx="6" fill="#C99A3B"/>
+    <text x="2" y="55" class="label" fill="#2A2622">#1 Ochre</text>
+    <text x="144" y="55" text-anchor="end" class="hex" fill="#6E665E">#C99A3B</text>
+  </g>
+  <g transform="translate(185 142)">
+    <rect width="146" height="40" rx="6" fill="#B55D4C"/>
+    <rect x="114" y="0" width="32" height="40" rx="4" fill="#9B4737"/>
+    <text x="130" y="24" text-anchor="middle" class="hex" fill="#F4EFE6">UI</text>
+    <text x="2" y="55" class="label" fill="#2A2622">#2 Terracotta</text>
+    <text x="144" y="55" text-anchor="end" class="hex" fill="#6E665E">#B55D4C</text>
+    <text x="144" y="68" text-anchor="end" class="hex" fill="#6E665E">UI #9B4737</text>
+  </g>
+  <g transform="translate(346 142)">
+    <rect width="146" height="40" rx="6" fill="#6A8478"/>
+    <text x="2" y="55" class="label" fill="#2A2622">#3 Sage</text>
+    <text x="144" y="55" text-anchor="end" class="hex" fill="#6E665E">#6A8478</text>
+  </g>
+  <g transform="translate(507 142)">
+    <rect width="146" height="40" rx="6" fill="#7B5D8A"/>
+    <text x="2" y="55" class="label" fill="#2A2622">#4 Plum</text>
+    <text x="144" y="55" text-anchor="end" class="hex" fill="#6E665E">#7B5D8A</text>
+  </g>
+  <g transform="translate(668 142)">
+    <rect width="148" height="40" rx="6" fill="#2A2622"/>
+    <text x="2" y="55" class="label" fill="#2A2622">#5 Charcoal</text>
+    <text x="146" y="55" text-anchor="end" class="hex" fill="#6E665E">#2A2622</text>
+  </g>
+
+  <!-- Dark Stock Half (Obsidian) -->
+  <rect x="0" y="228" width="840" height="228" rx="12" fill="#171513"/>
+  <rect x="0" y="228" width="840" height="12" fill="#171513"/>
+  <line x1="0" y1="228" x2="840" y2="228" stroke="#2E2A25" stroke-width="1"/>
+
+  <text x="24" y="260" class="sub" fill="#AEA498">OBSIDIAN STOCK (DARK) · COTTON-RAG STOCK &amp; MINERAL SCREENPRINT INKS</text>
+
+  <!-- Dark Core Row -->
+  <g transform="translate(24 276)">
+    <rect width="186" height="40" rx="6" fill="#171513" stroke="#2E2A25"/>
+    <text x="2" y="55" class="label" fill="#EDE6DA">Paper</text>
+    <text x="184" y="55" text-anchor="end" class="hex" fill="#AEA498">#171513</text>
+  </g>
+  <g transform="translate(226 276)">
+    <rect width="186" height="40" rx="6" fill="#EDE6DA"/>
+    <text x="2" y="55" class="label" fill="#EDE6DA">Primary Ink</text>
+    <text x="184" y="55" text-anchor="end" class="hex" fill="#AEA498">#EDE6DA</text>
+  </g>
+  <g transform="translate(428 276)">
+    <rect width="186" height="40" rx="6" fill="#AEA498"/>
+    <text x="2" y="55" class="label" fill="#EDE6DA">Muted Ink</text>
+    <text x="184" y="55" text-anchor="end" class="hex" fill="#AEA498">#AEA498</text>
+  </g>
+  <g transform="translate(630 276)">
+    <rect width="186" height="40" rx="6" fill="#2E2A25" stroke="#3F3933"/>
+    <text x="2" y="55" class="label" fill="#EDE6DA">Hairline Border</text>
+    <text x="184" y="55" text-anchor="end" class="hex" fill="#AEA498">#2E2A25</text>
+  </g>
+
+  <!-- Dark Top-5 Inks Row -->
+  <g transform="translate(24 354)">
+    <rect width="146" height="40" rx="6" fill="#DDA94B"/>
+    <text x="2" y="55" class="label" fill="#EDE6DA">#1 Ochre</text>
+    <text x="144" y="55" text-anchor="end" class="hex" fill="#AEA498">#DDA94B</text>
+  </g>
+  <g transform="translate(185 354)">
+    <rect width="146" height="40" rx="6" fill="#D1725F"/>
+    <text x="2" y="55" class="label" fill="#EDE6DA">#2 Terracotta</text>
+    <text x="144" y="55" text-anchor="end" class="hex" fill="#AEA498">#D1725F</text>
+  </g>
+  <g transform="translate(346 354)">
+    <rect width="146" height="40" rx="6" fill="#82A395"/>
+    <text x="2" y="55" class="label" fill="#EDE6DA">#3 Sage</text>
+    <text x="144" y="55" text-anchor="end" class="hex" fill="#AEA498">#82A395</text>
+  </g>
+  <g transform="translate(507 354)">
+    <rect width="146" height="40" rx="6" fill="#A282B3"/>
+    <text x="2" y="55" class="label" fill="#EDE6DA">#4 Plum</text>
+    <text x="144" y="55" text-anchor="end" class="hex" fill="#AEA498">#A282B3</text>
+  </g>
+  <g transform="translate(668 354)">
+    <rect width="148" height="40" rx="6" fill="#D8CFC2"/>
+    <text x="2" y="55" class="label" fill="#EDE6DA">#5 Bone</text>
+    <text x="146" y="55" text-anchor="end" class="hex" fill="#AEA498">#D8CFC2</text>
   </g>
 </svg>
