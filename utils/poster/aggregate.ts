@@ -93,6 +93,8 @@ export interface AggregatedPosterData {
   buckets: AngularBucket[] // length = numColumns
   barcodePulses: FineBarcodePulse[]
   perimeterMarkers: PerimeterMarker[]
+  /** Normalized [0..1] angles marking year boundaries and sustained Top-5 crown shifts */
+  eraTransitionFracs: number[]
 }
 
 const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
@@ -568,6 +570,32 @@ export function aggregatePosterData(
       ? 'THE YEARS IN SOUND'
       : `HOW ${yearsCovered[0]} SOUNDED`
 
+  // Collect era transitions: internal year boundaries + sustained crown leader shifts
+  const eraTransitionFracs: number[] = []
+  if (scope === 'all' && numYears > 1) {
+    for (let y = firstYear + 1; y <= lastYear; y++) {
+      const yStart = new Date(y, 0, 1).getTime()
+      const yFrac = Math.max(0.01, Math.min(0.99, (yStart - rangeStart.getTime()) / rangeSpanMs))
+      eraTransitionFracs.push(yFrac)
+    }
+  }
+  let prevSustainedDom = -1
+  for (let i = 0; i < buckets.length - 1; i++) {
+    const dom = buckets[i]!.dominantTopIndex
+    if (dom < 0) continue
+    const nextDom = buckets[i + 1]!.dominantTopIndex
+    if (dom === nextDom && dom !== prevSustainedDom) {
+      if (prevSustainedDom !== -1) {
+        const frac = buckets[i]!.startAngleFrac
+        if (eraTransitionFracs.every((existing) => Math.abs(existing - frac) > 0.032)) {
+          eraTransitionFracs.push(frac)
+        }
+      }
+      prevSustainedDom = dom
+    }
+  }
+  eraTransitionFracs.sort((a, b) => a - b)
+
   const songNoun = scopedPlays.length === 1 ? 'SONG' : 'SONGS'
   const minuteNoun = totalMinutes === 1 ? 'MINUTE' : 'MINUTES'
   const footerSubtitle = `${scopedPlays.length.toLocaleString('en-US')} ${songNoun} · ${totalMinutes.toLocaleString('en-US')} ${minuteNoun}`
@@ -592,5 +620,6 @@ export function aggregatePosterData(
     buckets,
     barcodePulses,
     perimeterMarkers,
+    eraTransitionFracs,
   }
 }

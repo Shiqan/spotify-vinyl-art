@@ -376,6 +376,7 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
     }
 
     expect(single.dotMatrix).toHaveLength(single.numColumns * 7)
+    expect(Array.isArray(single.eraTransitionFracs)).toBe(true)
   })
 
   it('adapts multi-year resolution to biweekly (4–6 yrs) and monthly (7+ yrs), and thins 17+ yr labels', () => {

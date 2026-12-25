@@ -174,6 +174,7 @@ export function renderVinylArtwork(
   drawTopEntityGrooves(ctx, palette, data, cx, cy, discRadius, unit, hairline)
   drawPeakBarcodeRing(ctx, palette, data, cx, cy, discRadius, unit, hairline)
   drawRulerAndCrown(ctx, palette, data, cx, cy, discRadius, hairline)
+  drawEraTransitionHatches(ctx, palette, data, cx, cy, discRadius, unit, hairline)
   drawContributionDotMatrix(ctx, palette, data, cx, cy, discRadius, unit)
 
   if (includeText) {
@@ -607,6 +608,46 @@ function drawRulerAndCrown(
     ctx.strokeStyle = hexToRgba(blockHex, 0.34 + 0.52 * bucket.totalIntensity)
     ctx.lineWidth = crownThickness * (0.55 + 0.45 * bucket.totalIntensity)
     ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function drawEraTransitionHatches(
+  ctx: CanvasRenderingContext2D,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  unit: number,
+  hairline: number,
+): void {
+  if (!data.eraTransitionFracs || data.eraTransitionFracs.length === 0) return
+  ctx.save()
+
+  const rInner = R * (DISC_RINGS.barcodeBase - 0.004)
+  const rOuter = R * 0.774
+  const radialSpan = rOuter - rInner
+  const numHatches = 11
+  const halfAngle = 0.0085 // ~0.49 deg half-width
+
+  for (const frac of data.eraTransitionFracs) {
+    const theta = fracToRad(frac)
+    for (let h = 0; h < numHatches; h++) {
+      // Unclipped diagonal hatch strokes computed directly across the radial wedge
+      const t = h / (numHatches - 1)
+      const rA = rInner + t * radialSpan * 0.84
+      const rB = Math.min(rOuter, rA + radialSpan * 0.16)
+      const aA = theta - halfAngle
+      const aB = theta + halfAngle
+
+      ctx.beginPath()
+      ctx.moveTo(cx + Math.cos(aA) * rA, cy + Math.sin(aA) * rA)
+      ctx.lineTo(cx + Math.cos(aB) * rB, cy + Math.sin(aB) * rB)
+      ctx.strokeStyle = hexToRgba(palette.inkPrimary, 0.54)
+      ctx.lineWidth = Math.max(0.65, hairline * 0.82)
+      ctx.stroke()
+    }
   }
   ctx.restore()
 }
