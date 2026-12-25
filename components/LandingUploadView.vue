@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref } from 'vue'
+import { useFileDrop } from '~/composables/useFileDrop'
 import { getAcceptedFileExtensions } from '~/utils/adapters/registry'
 
 const props = defineProps<{
@@ -16,26 +17,20 @@ const emit = defineEmits<{
 }>()
 
 const fileInputRef = ref<HTMLInputElement | null>(null)
-const isDraggingOver = ref(false)
 const isDropzoneHovered = ref(false)
 const showExportHelp = ref(false)
-let dragDepth = 0
 
 const acceptedExts = getAcceptedFileExtensions()
 
-function resetDragState(): void {
-  dragDepth = 0
-  isDraggingOver.value = false
-}
-
-onMounted(() => {
-  window.addEventListener('dragend', resetDragState)
-  window.addEventListener('blur', resetDragState)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('dragend', resetDragState)
-  window.removeEventListener('blur', resetDragState)
+const {
+  isDraggingOver,
+  onDragEnter,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+} = useFileDrop({
+  isDisabled: () => props.isParsing,
+  onDropFiles: (files) => emit('filesSelected', files),
 })
 
 function openFilePicker(): void {
@@ -48,37 +43,6 @@ function onInputChange(e: Event): void {
   if (input.files && input.files.length > 0) {
     emit('filesSelected', input.files)
     input.value = ''
-  }
-}
-
-function hasDraggedFiles(e: DragEvent): boolean {
-  return Boolean(e.dataTransfer?.types?.includes('Files'))
-}
-
-function onPageDragEnter(e: DragEvent): void {
-  if (props.isParsing || !hasDraggedFiles(e)) return
-  dragDepth++
-  isDraggingOver.value = true
-}
-
-function onPageDragOver(e: DragEvent): void {
-  if (props.isParsing || !hasDraggedFiles(e)) return
-  isDraggingOver.value = true
-}
-
-function onPageDragLeave(e: DragEvent): void {
-  if (!hasDraggedFiles(e)) return
-  dragDepth = Math.max(0, dragDepth - 1)
-  if (dragDepth === 0) {
-    isDraggingOver.value = false
-  }
-}
-
-function onPageDrop(e: DragEvent): void {
-  resetDragState()
-  if (props.isParsing) return
-  if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-    emit('filesSelected', e.dataTransfer.files)
   }
 }
 
@@ -96,10 +60,10 @@ function onDropzonePointerLeave(e: PointerEvent): void {
 <template>
   <main
     class="landing-shell"
-    @dragenter.prevent="onPageDragEnter"
-    @dragover.prevent="onPageDragOver"
-    @dragleave.prevent="onPageDragLeave"
-    @drop.prevent="onPageDrop"
+    @dragenter.prevent="onDragEnter"
+    @dragover.prevent="onDragOver"
+    @dragleave.prevent="onDragLeave"
+    @drop.prevent="onDrop"
   >
     <div class="landing-theme-slot">
       <ThemeToggleButton floating />

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { useFileDrop } from '~/composables/useFileDrop'
 import { getAcceptedFileExtensions } from '~/utils/adapters/registry'
 import type { NormalizedArchive } from '~/utils/adapters/types'
 import type {
@@ -43,14 +44,26 @@ const isMenuCollapsed = ref(false)
 const isExporting = ref(false)
 const isExportingSvg = ref(false)
 const exportError = ref('')
-const isDraggingReplacement = ref(false)
 const isTimelinePlaying = ref(false)
 const sweepAngleFrac = ref<number | null>(null)
 const hoveredRankIdx = ref<number | null>(null)
 const pinnedRankIdx = ref<number | null>(null)
-let dragDepth = 0
 let sweepRafId: number | null = null
 let sweepLastMs = 0
+
+const {
+  isDraggingOver,
+  onDragEnter,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+} = useFileDrop({
+  isDisabled: () => props.isParsing,
+  onDropFiles: (files) => {
+    exportError.value = ''
+    emit('replaceFiles', files)
+  },
+})
 
 const formatSpec = computed(() => POSTER_FORMATS[props.selectedFormat])
 const highlightedRankIdx = computed<number | null>(
@@ -153,11 +166,6 @@ async function toggleMenu(restoreFocus = false): Promise<void> {
   }
 }
 
-function resetDragState(): void {
-  dragDepth = 0
-  isDraggingReplacement.value = false
-}
-
 function handleKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape' && pinnedRankIdx.value !== null) {
     clearRankHighlight()
@@ -180,15 +188,11 @@ function handleKeydown(e: KeyboardEvent): void {
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown)
-  window.addEventListener('dragend', resetDragState)
-  window.addEventListener('blur', resetDragState)
 })
 
 onBeforeUnmount(() => {
   stopTimelineSweep()
   window.removeEventListener('keydown', handleKeydown)
-  window.removeEventListener('dragend', resetDragState)
-  window.removeEventListener('blur', resetDragState)
 })
 
 function formatDuration(minutes: number): string {
@@ -243,38 +247,6 @@ function onReplaceChange(e: Event): void {
     input.value = ''
   }
 }
-
-function hasDraggedFiles(e: DragEvent): boolean {
-  return Boolean(e.dataTransfer?.types?.includes('Files'))
-}
-
-function onStudioDragEnter(e: DragEvent): void {
-  if (props.isParsing || !hasDraggedFiles(e)) return
-  dragDepth++
-  isDraggingReplacement.value = true
-}
-
-function onStudioDragOver(e: DragEvent): void {
-  if (props.isParsing || !hasDraggedFiles(e)) return
-  isDraggingReplacement.value = true
-}
-
-function onStudioDragLeave(e: DragEvent): void {
-  if (!hasDraggedFiles(e)) return
-  dragDepth = Math.max(0, dragDepth - 1)
-  if (dragDepth === 0) {
-    isDraggingReplacement.value = false
-  }
-}
-
-function onStudioDrop(e: DragEvent): void {
-  resetDragState()
-  if (props.isParsing) return
-  if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-    exportError.value = ''
-    emit('replaceFiles', e.dataTransfer.files)
-  }
-}
 </script>
 
 <template>
@@ -282,12 +254,12 @@ function onStudioDrop(e: DragEvent): void {
     class="studio-shell"
     :class="{
       'is-menu-collapsed': isMenuCollapsed,
-      'is-dragging-file': isDraggingReplacement,
+      'is-dragging-file': isDraggingOver,
     }"
-    @dragenter.prevent="onStudioDragEnter"
-    @dragover.prevent="onStudioDragOver"
-    @dragleave.prevent="onStudioDragLeave"
-    @drop.prevent="onStudioDrop"
+    @dragenter.prevent="onDragEnter"
+    @dragover.prevent="onDragOver"
+    @dragleave.prevent="onDragLeave"
+    @drop.prevent="onDrop"
   >
     <!-- Smoothly Collapsible Archival Press Ledger Sidebar -->
     <aside
@@ -634,7 +606,7 @@ function onStudioDrop(e: DragEvent): void {
               :disabled="isParsing"
               @click="triggerReplaceUpload"
             >
-              {{ isDraggingReplacement ? 'Drop archive to load' : 'Upload new archive' }}
+              {{ isDraggingOver ? 'Drop archive to load' : 'Upload new archive' }}
             </button>
             <span class="action-dot" aria-hidden="true">·</span>
             <button
