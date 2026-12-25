@@ -17,12 +17,14 @@ import {
 } from '~/utils/adapters/uploadGuard'
 import {
   aggregatePosterData,
+  applyPosterPresentation,
   pickDefaultYear,
   type AggregatedPosterData,
   type GroupingDimension,
   type TimeScope,
 } from '~/utils/poster/aggregate'
 import type { LegendMode, PosterFormat } from '~/utils/poster/layout'
+import type { PosterStockPreference, PosterTheme } from '~/utils/poster/palette'
 import {
   clearArchiveCache,
   loadArchiveFromCache,
@@ -36,6 +38,8 @@ const selectedScope = ref<TimeScope>(2026)
 const selectedGrouping = ref<GroupingDimension>('artists')
 const legendMode = ref<LegendMode>('minimal')
 const selectedFormat = ref<PosterFormat>('poster-3-4')
+const posterStockPreference = ref<PosterStockPreference>('auto')
+const customTitle = ref<string>('')
 
 const isParsing = ref<boolean>(false)
 const parseStatusMessage = ref<string>('')
@@ -57,6 +61,7 @@ function applyLoadedArchive(archive: NormalizedArchive): void {
   activeArchive.value = archive
   selectedScope.value = pickDefaultYear(archive)
   selectedGrouping.value = 'artists'
+  customTitle.value = ''
   parseErrorMessage.value = ''
 }
 
@@ -83,13 +88,33 @@ async function readFilesWithGuard(
 export function useArchiveSession() {
   const { resolvedTheme } = useThemeMode()
 
-  const posterData = computed<AggregatedPosterData | null>(() => {
+  // Heavy play-level aggregation depends ONLY on archive, scope, and grouping — never on theme or title
+  const basePosterData = computed<AggregatedPosterData | null>(() => {
     if (!activeArchive.value) return null
     return aggregatePosterData(
       activeArchive.value,
       selectedScope.value,
       selectedGrouping.value,
-      resolvedTheme.value,
+      'light',
+    )
+  })
+
+  const defaultPosterTitle = computed<string>(
+    () => basePosterData.value?.headerTitle ?? '',
+  )
+
+  const resolvedPosterTheme = computed<PosterTheme>(() =>
+    posterStockPreference.value === 'auto'
+      ? resolvedTheme.value
+      : posterStockPreference.value,
+  )
+
+  const posterData = computed<AggregatedPosterData | null>(() => {
+    if (!basePosterData.value) return null
+    return applyPosterPresentation(
+      basePosterData.value,
+      resolvedPosterTheme.value,
+      customTitle.value,
     )
   })
 
@@ -215,6 +240,9 @@ export function useArchiveSession() {
     selectedGrouping,
     legendMode,
     selectedFormat,
+    posterStockPreference,
+    customTitle,
+    defaultPosterTitle,
     posterData,
     isParsing,
     parseStatusMessage,

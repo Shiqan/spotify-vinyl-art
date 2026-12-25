@@ -14,6 +14,7 @@ import {
   type LegendMode,
   type PosterFormat,
 } from '~/utils/poster/layout'
+import type { PosterStockPreference } from '~/utils/poster/palette'
 import { exportPosterSvg } from '~/utils/poster/exportPosterSvg'
 import { exportHighResPosterPng } from '~/utils/poster/renderVinylPoster'
 
@@ -24,6 +25,9 @@ const props = defineProps<{
   selectedGrouping: GroupingDimension
   legendMode: LegendMode
   selectedFormat: PosterFormat
+  posterStockPreference: PosterStockPreference
+  customTitle: string
+  defaultPosterTitle: string
   isParsing: boolean
   parseStatusMessage: string
   parseErrorMessage: string
@@ -34,6 +38,8 @@ const emit = defineEmits<{
   'update:selectedGrouping': [grouping: GroupingDimension]
   'update:legendMode': [mode: LegendMode]
   'update:selectedFormat': [format: PosterFormat]
+  'update:posterStockPreference': [pref: PosterStockPreference]
+  'update:customTitle': [title: string]
   replaceFiles: [files: FileList | File[]]
   cancelParsing: []
   dismissError: []
@@ -316,13 +322,13 @@ async function handleDownloadPng(): Promise<void> {
   }
 }
 
-function handleDownloadSvg(): void {
+async function handleDownloadSvg(): Promise<void> {
   if (isExportingSvg.value) return
   isExportingSvg.value = true
   exportError.value = ''
   exportSuccess.value = ''
   try {
-    exportPosterSvg(props.posterData, {
+    await exportPosterSvg(props.posterData, {
       format: props.selectedFormat,
       legendMode: props.legendMode,
     })
@@ -333,6 +339,10 @@ function handleDownloadSvg(): void {
   } finally {
     isExportingSvg.value = false
   }
+}
+
+function onCustomTitleInput(e: Event): void {
+  emit('update:customTitle', (e.target as HTMLInputElement).value)
 }
 
 function triggerReplaceUpload(): void {
@@ -575,6 +585,76 @@ function onReplaceChange(e: Event): void {
               @click="emit('update:selectedFormat', fmt.id)"
             >
               {{ fmt.shortLabel }}
+            </button>
+          </div>
+        </section>
+
+        <!-- 5. Print Stock & Custom Poster Title -->
+        <section class="ledger-section" aria-labelledby="stock-heading">
+          <h2 id="stock-heading" class="ledger-label">Print stock</h2>
+          <div class="segmented-toggle segmented-toggle-3" role="group" aria-labelledby="stock-heading">
+            <button
+              type="button"
+              class="segment-btn"
+              :class="{ 'is-active': posterStockPreference === 'auto' }"
+              :aria-pressed="posterStockPreference === 'auto'"
+              title="Follow the app's light or dark theme"
+              @click="emit('update:posterStockPreference', 'auto')"
+            >
+              Match UI
+            </button>
+            <button
+              type="button"
+              class="segment-btn"
+              :class="{ 'is-active': posterStockPreference === 'light' }"
+              :aria-pressed="posterStockPreference === 'light'"
+              title="Warm cream archival paper stock"
+              @click="emit('update:posterStockPreference', 'light')"
+            >
+              Cream
+            </button>
+            <button
+              type="button"
+              class="segment-btn"
+              :class="{ 'is-active': posterStockPreference === 'dark' }"
+              :aria-pressed="posterStockPreference === 'dark'"
+              title="Deep obsidian cotton-rag stock"
+              @click="emit('update:posterStockPreference', 'dark')"
+            >
+              Obsidian
+            </button>
+          </div>
+
+          <label for="poster-title-input" class="ledger-label poster-title-label">
+            Poster title
+          </label>
+          <div class="title-input-wrap">
+            <input
+              id="poster-title-input"
+              type="text"
+              class="poster-title-input"
+              maxlength="48"
+              :value="customTitle"
+              :placeholder="defaultPosterTitle"
+              aria-label="Custom poster title"
+              @input="onCustomTitleInput"
+            />
+            <button
+              v-if="customTitle.trim().length > 0"
+              type="button"
+              class="title-clear-btn"
+              aria-label="Reset to default poster title"
+              title="Reset to default title"
+              @click="emit('update:customTitle', '')"
+            >
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path
+                  d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                />
+              </svg>
             </button>
           </div>
         </section>
@@ -1163,6 +1243,68 @@ function onReplaceChange(e: Event): void {
 
 .segmented-toggle-3 {
   grid-template-columns: 1fr 1fr 1fr;
+}
+
+.poster-title-label {
+  display: block;
+  margin-top: 12px;
+}
+
+.title-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.poster-title-input {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 28px 6px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background-color: transparent;
+  font-family: var(--font-serif);
+  font-size: 0.84375rem;
+  color: var(--ink-primary);
+  transition:
+    border-color 0.18s var(--ease-out-expo),
+    background-color 0.18s var(--ease-out-expo);
+}
+
+.poster-title-input::placeholder {
+  color: var(--ink-muted);
+  opacity: 0.72;
+}
+
+.poster-title-input:hover {
+  border-color: var(--ink-muted);
+}
+
+.poster-title-input:focus {
+  outline: none;
+  border-color: var(--ink-primary);
+  background-color: var(--surface-hover-subtle);
+}
+
+.title-clear-btn {
+  position: absolute;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.title-clear-btn:hover {
+  color: var(--ink-primary);
+  background-color: var(--surface-hover-subtle);
 }
 
 .exhibition-footer-row {

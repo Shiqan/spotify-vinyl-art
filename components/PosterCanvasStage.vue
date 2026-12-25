@@ -12,14 +12,16 @@ import {
   buildAnnotatedGaugeRows,
   buildOpenDiscArcPath,
   computeAnnotatedCallouts,
+  computeColophonLayout,
   computePerimeterElements,
   computePosterLayout,
   computeSeamMicroLabels,
-  formatColophonRows,
+  computeTrackedTextScale,
   fracToRad,
   type LegendMode,
   type PosterFormat,
 } from '~/utils/poster/layout'
+import { getPosterPalette } from '~/utils/poster/palette'
 import { renderVinylArtwork } from '~/utils/poster/renderVinylPoster'
 
 const props = withDefaults(
@@ -66,6 +68,16 @@ let resizeObserver: ResizeObserver | null = null
 let resizeRafId: number | null = null
 
 const formatSpec = computed(() => POSTER_FORMATS[props.format])
+const posterPalette = computed(() => getPosterPalette(props.data.theme))
+
+const posterSheetStyle = computed(() => ({
+  aspectRatio: `${layout.value.width} / ${layout.value.height}`,
+  '--stage-paper': posterPalette.value.paper,
+  '--stage-ink-primary': posterPalette.value.inkPrimary,
+  '--stage-ink-muted': posterPalette.value.inkMuted,
+  '--stage-border-hairline': posterPalette.value.borderHairline,
+  '--stage-accent-terracotta': posterPalette.value.terracotta,
+}))
 
 const layout = computed(() =>
   computePosterLayout(
@@ -75,6 +87,51 @@ const layout = computed(() =>
     props.format,
   ),
 )
+
+const fontsReadyTick = ref(0)
+let textMeasureCtx: CanvasRenderingContext2D | null = null
+
+function measureStageText(text: string, font: string): number {
+  if (typeof document === 'undefined') return 0
+  if (!textMeasureCtx) {
+    textMeasureCtx = document.createElement('canvas').getContext('2d')
+  }
+  if (!textMeasureCtx) return 0
+  textMeasureCtx.font = font
+  return textMeasureCtx.measureText(text).width
+}
+
+const headerTransform = computed(() => {
+  void fontsReadyTick.value
+  const { header, width } = layout.value
+  const text = props.data.headerTitle.toUpperCase()
+  const fontSpec = `500 ${header.fontPx}px "Cormorant Garamond", Georgia, serif`
+  const scale = computeTrackedTextScale(
+    text,
+    header.fontPx,
+    header.trackingEm,
+    width * 0.84,
+    typeof document !== 'undefined' ? (t) => measureStageText(t, fontSpec) : undefined,
+  )
+  if (scale >= 0.999) return undefined
+  return `translate(${header.x.toFixed(2)}, ${header.y.toFixed(2)}) scale(${scale.toFixed(4)}) translate(${(-header.x).toFixed(2)}, ${(-header.y).toFixed(2)})`
+})
+
+const footerTransform = computed(() => {
+  void fontsReadyTick.value
+  const { footer, width } = layout.value
+  const text = props.data.footerSubtitle.toUpperCase()
+  const fontSpec = `400 ${footer.fontPx}px "Source Serif 4", Georgia, serif`
+  const scale = computeTrackedTextScale(
+    text,
+    footer.fontPx,
+    footer.trackingEm,
+    width * 0.84,
+    typeof document !== 'undefined' ? (t) => measureStageText(t, fontSpec) : undefined,
+  )
+  if (scale >= 0.999) return undefined
+  return `translate(${footer.x.toFixed(2)}, ${footer.y.toFixed(2)}) scale(${scale.toFixed(4)}) translate(${(-footer.x).toFixed(2)}, ${(-footer.y).toFixed(2)})`
+})
 
 const svgPerimeter = computed(() => {
   const { cx, cy, discRadius, unit } = layout.value
@@ -91,9 +148,16 @@ const seamMicroLabels = computed(() => {
   return computeSeamMicroLabels(cx, cy, discRadius)
 })
 
-const legendRows = computed(() =>
-  layout.value.colophon.visible ? formatColophonRows(props.data.topEntities) : [],
-)
+const colophonRows = computed(() => {
+  void fontsReadyTick.value
+  if (!layout.value.colophon.visible) return []
+  const fontSpec = `400 ${layout.value.colophon.fontPx}px "Source Serif 4", Georgia, serif`
+  return computeColophonLayout(
+    props.data.topEntities,
+    layout.value,
+    typeof document !== 'undefined' ? (t) => measureStageText(t, fontSpec) : undefined,
+  )
+})
 
 const annotatedCallouts = computed(() => {
   if (!layout.value.annotated.visible) return []
@@ -425,6 +489,7 @@ onMounted(async () => {
 
   if (document.fonts?.ready) {
     await document.fonts.ready
+    fontsReadyTick.value++
   }
   redrawCanvas()
 
@@ -452,7 +517,7 @@ onBeforeUnmount(() => {
       ref="containerRef"
       class="poster-sheet"
       :class="{ 'is-inspecting': Boolean(hoverInspection) }"
-      :style="{ aspectRatio: `${layout.width} / ${layout.height}` }"
+      :style="posterSheetStyle"
       tabindex="0"
       :aria-label="`${data.headerTitle} — ${data.footerSubtitle}. Press Enter or arrow keys to inspect rings and time periods.`"
       @pointermove="handlePointerMove"
@@ -478,7 +543,7 @@ onBeforeUnmount(() => {
           :width="layout.frame.width"
           :height="layout.frame.height"
           fill="none"
-          stroke="var(--ink-primary)"
+          stroke="var(--stage-ink-primary)"
           :stroke-opacity="layout.frame.strokeOpacity"
           :stroke-width="layout.frame.strokeWidth"
         />
@@ -487,6 +552,7 @@ onBeforeUnmount(() => {
         <text
           :x="layout.header.x"
           :y="layout.header.y"
+          :transform="headerTransform"
           text-anchor="middle"
           class="poster-svg-header"
           :style="{ fontSize: `${layout.header.fontPx}px` }"
@@ -498,7 +564,7 @@ onBeforeUnmount(() => {
         <path
           :d="openDiscArcPath"
           fill="none"
-          stroke="var(--ink-primary)"
+          stroke="var(--stage-ink-primary)"
           :stroke-opacity="POSTER_LAYOUT.perimeterStrokeOpacity"
           :stroke-width="Math.max(1, POSTER_LAYOUT.perimeterStrokeWidth * layout.unit)"
         />
@@ -528,7 +594,7 @@ onBeforeUnmount(() => {
             :y1="tick.y1"
             :x2="tick.x2"
             :y2="tick.y2"
-            stroke="var(--ink-primary)"
+            stroke="var(--stage-ink-primary)"
             :stroke-opacity="tick.strokeOpacity"
             :stroke-width="tick.strokeWidth"
           />
@@ -652,7 +718,7 @@ onBeforeUnmount(() => {
           :y1="sweepLineCoords.y1.toFixed(2)"
           :x2="sweepLineCoords.x2.toFixed(2)"
           :y2="sweepLineCoords.y2.toFixed(2)"
-          stroke="var(--accent-terracotta)"
+          stroke="var(--stage-accent-terracotta)"
           stroke-opacity="0.86"
           stroke-width="1.4"
         />
@@ -661,6 +727,7 @@ onBeforeUnmount(() => {
         <text
           :x="layout.footer.x"
           :y="layout.footer.y"
+          :transform="footerTransform"
           text-anchor="middle"
           class="poster-svg-footer tabular-nums"
           :style="{ fontSize: `${layout.footer.fontPx}px` }"
@@ -674,7 +741,7 @@ onBeforeUnmount(() => {
             <polyline
               :points="`${c.anchorX.toFixed(1)},${c.anchorY.toFixed(1)} ${c.elbowX.toFixed(1)},${c.elbowY.toFixed(1)} ${c.textX.toFixed(1)},${c.elbowY.toFixed(1)}`"
               fill="none"
-              stroke="var(--ink-muted)"
+              stroke="var(--stage-ink-muted)"
               stroke-opacity="0.45"
               :stroke-width="Math.max(0.75, 0.85 * layout.unit)"
             />
@@ -716,7 +783,7 @@ onBeforeUnmount(() => {
               :y1="layout.annotated.dividerY + layout.annotated.dividerHatchHalfH"
               :x2="hx + layout.annotated.dividerHatchDx"
               :y2="layout.annotated.dividerY - layout.annotated.dividerHatchHalfH"
-              stroke="var(--ink-muted)"
+              stroke="var(--stage-ink-muted)"
               stroke-opacity="0.38"
               :stroke-width="Math.max(0.75, 0.85 * layout.unit)"
             />
@@ -740,7 +807,7 @@ onBeforeUnmount(() => {
               :y1="layout.annotated.gaugeStartY + gIdx * layout.annotated.gaugeRowH + 5 * layout.unit"
               :x2="layout.annotated.gaugeBarX + (h - 1) * layout.annotated.gaugeStepX + 3.8 * layout.unit"
               :y2="layout.annotated.gaugeStartY + gIdx * layout.annotated.gaugeRowH - 5 * layout.unit"
-              :stroke="h <= g.activeHatches ? 'var(--accent-terracotta)' : 'var(--border-hairline)'"
+              :stroke="h <= g.activeHatches ? 'var(--stage-accent-terracotta)' : 'var(--stage-border-hairline)'"
               :stroke-opacity="h <= g.activeHatches ? 0.45 + 0.5 * ((h - 1) / g.totalHatches) : 0.6"
               :stroke-width="Math.max(1, 1.35 * layout.unit)"
             />
@@ -761,14 +828,14 @@ onBeforeUnmount(() => {
             :y1="layout.annotated.sparkBottom"
             :x2="layout.annotated.sparkRight"
             :y2="layout.annotated.sparkBottom"
-            stroke="var(--border-hairline)"
+            stroke="var(--stage-border-hairline)"
             :stroke-width="Math.max(0.75, 0.9 * layout.unit)"
           />
           <path
             v-if="sparklinePath"
             :d="sparklinePath"
             fill="none"
-            stroke="var(--accent-terracotta)"
+            stroke="var(--stage-accent-terracotta)"
             :stroke-width="Math.max(1, 1.3 * layout.unit)"
             stroke-linejoin="round"
           />
@@ -782,50 +849,52 @@ onBeforeUnmount(() => {
           </text>
         </g>
 
-        <!-- Optional Toggleable Archival Colophon Legend -->
-        <g v-if="layout.colophon.visible && legendRows.length > 0" class="poster-svg-legend">
+        <!-- Pure-Vector Archival Colophon Legend (shared geometry with PNG & SVG exports) -->
+        <g v-if="layout.colophon.visible && colophonRows.length > 0" class="poster-svg-legend">
           <line
             :x1="layout.colophon.ruleX1"
             :y1="layout.colophon.ruleY"
             :x2="layout.colophon.ruleX2"
             :y2="layout.colophon.ruleY"
-            stroke="var(--border-hairline)"
+            stroke="var(--stage-border-hairline)"
             :stroke-width="Math.max(1, 0.9 * layout.unit)"
           />
-          <foreignObject
-            :x="layout.width * 0.06"
-            :y="layout.colophon.topY - 4 * layout.unit"
-            :width="layout.width * 0.88"
-            :height="96 * layout.unit"
+          <g
+            v-for="(row, rIdx) in colophonRows"
+            :key="rIdx"
+            :transform="
+              row.scale < 0.999
+                ? `translate(${layout.cx.toFixed(2)}, ${row.y.toFixed(2)}) scale(${row.scale.toFixed(4)}) translate(${(-layout.cx).toFixed(2)}, ${(-row.y).toFixed(2)})`
+                : undefined
+            "
           >
-            <div
-              xmlns="http://www.w3.org/1999/xhtml"
-              class="svg-colophon-wrap"
-              :style="{ fontSize: `${layout.colophon.fontPx}px` }"
+            <g
+              v-for="entry in row.items"
+              :key="entry.rank"
+              class="svg-colophon-item"
+              :class="{
+                'is-dimmed': highlightedRankIdx !== null && highlightedRankIdx !== entry.rank - 1,
+                'is-highlighted': highlightedRankIdx === entry.rank - 1,
+              }"
             >
-              <div
-                v-for="(row, rIdx) in legendRows"
-                :key="rIdx"
-                class="svg-colophon-row tabular-nums"
+              <circle
+                :cx="entry.dotX.toFixed(2)"
+                :cy="entry.dotY.toFixed(2)"
+                :r="entry.dotR.toFixed(2)"
+                :fill="entry.colorHex"
+                fill-opacity="0.88"
+              />
+              <text
+                :x="entry.textX.toFixed(2)"
+                :y="entry.textY.toFixed(2)"
+                dominant-baseline="central"
+                class="svg-colophon-text tabular-nums"
+                :style="{ fontSize: `${layout.colophon.fontPx}px` }"
               >
-                <span
-                  v-for="entry in row"
-                  :key="entry.rank"
-                  class="svg-colophon-item"
-                  :class="{
-                    'is-dimmed': highlightedRankIdx !== null && highlightedRankIdx !== entry.rank - 1,
-                    'is-highlighted': highlightedRankIdx === entry.rank - 1,
-                  }"
-                >
-                  <span
-                    class="svg-colophon-dot"
-                    :style="{ backgroundColor: entry.colorHex }"
-                  />
-                  <span>{{ entry.text }}</span>
-                </span>
-              </div>
-            </div>
-          </foreignObject>
+                {{ entry.text }}
+              </text>
+            </g>
+          </g>
         </g>
       </svg>
     </figure>
@@ -897,8 +966,8 @@ onBeforeUnmount(() => {
   margin: 0;
   width: 100%;
   aspect-ratio: 3 / 4;
-  background-color: var(--bg-paper);
-  border: 1px solid var(--border-hairline);
+  background-color: var(--stage-paper, var(--bg-paper));
+  border: 1px solid var(--stage-border-hairline, var(--border-hairline));
   overflow: hidden;
   user-select: none;
   touch-action: pan-y pinch-zoom;
@@ -930,7 +999,7 @@ onBeforeUnmount(() => {
   font-weight: 500;
   font-size: 52px;
   letter-spacing: 0.06em;
-  fill: var(--ink-primary);
+  fill: var(--stage-ink-primary);
 }
 
 .poster-svg-footer {
@@ -938,7 +1007,7 @@ onBeforeUnmount(() => {
   font-weight: 400;
   font-size: 19.5px;
   letter-spacing: 0.08em;
-  fill: var(--ink-primary);
+  fill: var(--stage-ink-primary);
 }
 
 .poster-svg-date-label {
@@ -946,7 +1015,7 @@ onBeforeUnmount(() => {
   font-weight: 400;
   font-size: 14.5px;
   letter-spacing: 0.06em;
-  fill: var(--ink-primary);
+  fill: var(--stage-ink-primary);
   fill-opacity: 0.88;
 }
 
@@ -961,7 +1030,7 @@ onBeforeUnmount(() => {
   font-weight: 400;
   font-size: 9.5px;
   letter-spacing: 0.04em;
-  fill: var(--ink-muted);
+  fill: var(--stage-ink-muted);
   fill-opacity: 1;
 }
 
@@ -970,7 +1039,7 @@ onBeforeUnmount(() => {
   font-weight: 500;
   font-size: 11.5px;
   letter-spacing: 0.06em;
-  fill: var(--ink-primary);
+  fill: var(--stage-ink-primary);
 }
 
 .annotated-callout-line,
@@ -979,56 +1048,33 @@ onBeforeUnmount(() => {
   font-family: var(--font-serif);
   font-weight: 400;
   font-size: 11px;
-  fill: var(--ink-muted);
+  fill: var(--stage-ink-muted);
 }
 
 .annotated-gauge-label {
   font-family: var(--font-serif);
   font-weight: 400;
   font-size: 12.5px;
-  fill: var(--ink-primary);
-}
-
-.svg-colophon-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding-top: 5px;
-  font-family: var(--font-serif);
-  font-size: 14.5px;
-  color: var(--ink-muted);
-}
-
-.svg-colophon-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
-  white-space: nowrap;
+  fill: var(--stage-ink-primary);
 }
 
 .svg-colophon-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  transition: opacity 0.16s ease, color 0.16s ease;
+  transition: opacity 0.16s ease;
 }
 
 .svg-colophon-item.is-dimmed {
   opacity: 0.28;
 }
 
-.svg-colophon-item.is-highlighted {
-  color: var(--ink-primary);
+.svg-colophon-text {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  fill: var(--stage-ink-muted);
+  transition: fill 0.16s ease;
 }
 
-.svg-colophon-dot {
-  width: 9.2px;
-  height: 9.2px;
-  border-radius: 50%;
-  opacity: 0.88;
-  flex-shrink: 0;
+.svg-colophon-item.is-highlighted .svg-colophon-text {
+  fill: var(--stage-ink-primary);
 }
 
 .poster-loupe-card {

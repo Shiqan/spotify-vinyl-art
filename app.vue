@@ -11,6 +11,9 @@ const {
   selectedGrouping,
   legendMode,
   selectedFormat,
+  posterStockPreference,
+  customTitle,
+  defaultPosterTitle,
   posterData,
   isParsing,
   parseStatusMessage,
@@ -39,6 +42,9 @@ onMounted(() => {
         v-model:selected-grouping="selectedGrouping"
         v-model:legend-mode="legendMode"
         v-model:selected-format="selectedFormat"
+        v-model:poster-stock-preference="posterStockPreference"
+        v-model:custom-title="customTitle"
+        :default-poster-title="defaultPosterTitle"
         :archive="activeArchive"
         :poster-data="posterData"
         :is-parsing="isParsing"
