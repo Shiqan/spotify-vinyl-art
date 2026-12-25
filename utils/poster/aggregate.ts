@@ -756,7 +756,7 @@ export function aggregatePosterData(
   // Compute local listening fingerprint metrics & weekly/bucket volume sparkline
   const top5Share = topEntities.reduce((acc, e) => acc + e.share, 0)
   const replayLoyalty = Math.max(0, Math.min(1, top5Share))
-  const nonTop5Share = Math.max(0, 1 - replayLoyalty)
+  const nonTop5Share = scopedPlays.length > 0 ? Math.max(0, 1 - replayLoyalty) : 0
   const artistDiversity =
     scopedPlays.length > 0
       ? Math.min(1, artistSet.size / Math.max(12, scopedPlays.length * 0.1))
