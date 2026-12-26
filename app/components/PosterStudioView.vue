@@ -14,7 +14,6 @@ import {
   type LegendMode,
   type PosterFormat,
 } from '~/utils/poster/layout'
-import type { PosterStockPreference } from '~/utils/poster/palette'
 import { exportPosterSvg } from '~/utils/poster/exportPosterSvg'
 import { exportHighResPosterPng } from '~/utils/poster/renderVinylPoster'
 
@@ -25,7 +24,6 @@ const props = defineProps<{
   selectedGrouping: GroupingDimension
   legendMode: LegendMode
   selectedFormat: PosterFormat
-  posterStockPreference: PosterStockPreference
   customTitle: string
   defaultPosterTitle: string
   isParsing: boolean
@@ -38,7 +36,6 @@ const emit = defineEmits<{
   'update:selectedGrouping': [grouping: GroupingDimension]
   'update:legendMode': [mode: LegendMode]
   'update:selectedFormat': [format: PosterFormat]
-  'update:posterStockPreference': [pref: PosterStockPreference]
   'update:customTitle': [title: string]
   replaceFiles: [files: FileList | File[]]
   cancelParsing: []
@@ -52,13 +49,8 @@ const isExportingSvg = ref(false)
 const exportError = ref('')
 const exportSuccess = ref('')
 const isConfirmingClear = ref(false)
-const isTimelinePlaying = ref(false)
-const sweepAngleFrac = ref<number | null>(null)
 const hoveredRankIdx = ref<number | null>(null)
 const pinnedRankIdx = ref<number | null>(null)
-let sweepRafId: number | null = null
-let sweepStepTimerId: number | null = null
-let sweepLastMs = 0
 let clearConfirmTimerId: number | null = null
 let exportSuccessTimerId: number | null = null
 
@@ -90,10 +82,6 @@ const reversedYears = computed(() => [...props.archive.availableYears].reverse()
 const useCompactYearSelect = computed(() => props.archive.availableYears.length > 4)
 const selectedYearValue = computed(() =>
   typeof props.selectedScope === 'number' ? String(props.selectedScope) : '',
-)
-
-const stockLabel = computed(() =>
-  props.posterData.theme === 'dark' ? 'Obsidian' : 'Cream',
 )
 
 const legendModeHint = computed(() => {
@@ -132,15 +120,6 @@ watch(
     cancelClearConfirm()
     hoveredRankIdx.value = null
     pinnedRankIdx.value = null
-    stopTimelineSweep()
-  },
-)
-
-watch(
-  () => props.posterStockPreference,
-  () => {
-    exportError.value = ''
-    exportSuccess.value = ''
   },
 )
 
@@ -197,58 +176,6 @@ function clearRankHighlight(): void {
   pinnedRankIdx.value = null
 }
 
-function stopTimelineSweep(): void {
-  isTimelinePlaying.value = false
-  sweepAngleFrac.value = null
-  sweepLastMs = 0
-  if (sweepRafId !== null) {
-    window.cancelAnimationFrame(sweepRafId)
-    sweepRafId = null
-  }
-  if (sweepStepTimerId !== null) {
-    window.clearInterval(sweepStepTimerId)
-    sweepStepTimerId = null
-  }
-}
-
-function tickTimelineSweep(now: number): void {
-  if (!isTimelinePlaying.value) {
-    sweepRafId = null
-    return
-  }
-  const dt = sweepLastMs > 0 ? Math.min(0.1, (now - sweepLastMs) / 1000) : 0
-  sweepLastMs = now
-  // Complete one clockwise turn every 18 seconds.
-  const next = ((sweepAngleFrac.value ?? 0) + dt / 18) % 1
-  sweepAngleFrac.value = next
-  sweepRafId = window.requestAnimationFrame(tickTimelineSweep)
-}
-
-function toggleTimelineSweep(): void {
-  if (isTimelinePlaying.value) {
-    stopTimelineSweep()
-    return
-  }
-  isTimelinePlaying.value = true
-  sweepAngleFrac.value = 0
-  sweepLastMs = 0
-  const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if (prefersReducedMotion) {
-    sweepStepTimerId = window.setInterval(() => {
-      if (!isTimelinePlaying.value) {
-        stopTimelineSweep()
-        return
-      }
-      if (typeof document !== 'undefined' && document.hidden) return
-      sweepAngleFrac.value = (((sweepAngleFrac.value ?? 0) + 1 / 12) % 1)
-    }, 1200)
-    return
-  }
-  sweepRafId = window.requestAnimationFrame(tickTimelineSweep)
-}
-
 function dismissAllErrors(): void {
   exportError.value = ''
   emit('dismissError')
@@ -277,10 +204,6 @@ function handleKeydown(e: KeyboardEvent): void {
       clearRankHighlight()
       return
     }
-    if (isTimelinePlaying.value) {
-      stopTimelineSweep()
-      return
-    }
   }
   if (e.key !== '[' || e.metaKey || e.ctrlKey || e.altKey) return
   const target = e.target as HTMLElement | null
@@ -302,7 +225,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  stopTimelineSweep()
   cancelClearConfirm()
   if (exportSuccessTimerId !== null) {
     window.clearTimeout(exportSuccessTimerId)
@@ -326,7 +248,7 @@ async function handleDownloadPng(): Promise<void> {
   try {
     await exportHighResPosterPng(props.posterData, props.legendMode, props.selectedFormat)
     const quality = props.selectedFormat === 'wallpaper-9-16' ? '4K' : '300-DPI'
-    showExportSuccess(`Saved ${quality} ${stockLabel.value} PNG`)
+    showExportSuccess(`Saved ${quality} PNG`)
   } catch (err) {
     exportError.value =
       err instanceof Error ? err.message : 'Could not render high-resolution PNG.'
@@ -345,7 +267,7 @@ async function handleDownloadSvg(): Promise<void> {
       format: props.selectedFormat,
       legendMode: props.legendMode,
     })
-    showExportSuccess(`Saved ${stockLabel.value} SVG`)
+    showExportSuccess('Saved SVG')
   } catch (err) {
     exportError.value =
       err instanceof Error ? err.message : 'Could not generate vector SVG.'
@@ -482,16 +404,6 @@ function onReplaceChange(e: Event): void {
             >
               All Years
             </button>
-            <button
-              v-if="archive.availableYears.length > 1"
-              type="button"
-              class="pill-button"
-              :class="{ 'is-active': selectedScope === 'rolling12' }"
-              :aria-pressed="selectedScope === 'rolling12'"
-              @click="emit('update:selectedScope', 'rolling12')"
-            >
-              Last 12M
-            </button>
             <template v-if="!useCompactYearSelect">
               <button
                 v-for="year in reversedYears"
@@ -597,42 +509,8 @@ function onReplaceChange(e: Event): void {
           </div>
         </section>
 
-        <section class="ledger-section" aria-labelledby="stock-heading">
-          <h2 id="stock-heading" class="ledger-label">Print stock</h2>
-          <div class="segmented-toggle segmented-toggle-3" role="group" aria-labelledby="stock-heading">
-            <button
-              type="button"
-              class="segment-btn"
-              :class="{ 'is-active': posterStockPreference === 'auto' }"
-              :aria-pressed="posterStockPreference === 'auto'"
-              title="Follow the app's light or dark theme"
-              @click="emit('update:posterStockPreference', 'auto')"
-            >
-              Match UI
-            </button>
-            <button
-              type="button"
-              class="segment-btn"
-              :class="{ 'is-active': posterStockPreference === 'light' }"
-              :aria-pressed="posterStockPreference === 'light'"
-              title="Warm cream archival paper stock"
-              @click="emit('update:posterStockPreference', 'light')"
-            >
-              Cream
-            </button>
-            <button
-              type="button"
-              class="segment-btn"
-              :class="{ 'is-active': posterStockPreference === 'dark' }"
-              :aria-pressed="posterStockPreference === 'dark'"
-              title="Deep obsidian cotton-rag stock"
-              @click="emit('update:posterStockPreference', 'dark')"
-            >
-              Obsidian
-            </button>
-          </div>
-
-          <label for="poster-title-input" class="ledger-label poster-title-label">
+        <section class="ledger-section" aria-labelledby="poster-title-heading">
+          <label id="poster-title-heading" for="poster-title-input" class="ledger-label">
             Poster title
           </label>
           <div class="title-input-wrap">
@@ -773,7 +651,7 @@ function onReplaceChange(e: Event): void {
           </div>
 
           <p class="export-spec tabular-nums">
-            {{ formatSpec.exportSpecLabel }} · {{ stockLabel }} stock
+            {{ formatSpec.exportSpecLabel }}
           </p>
 
           <Transition name="studio-feedback">
@@ -946,34 +824,11 @@ function onReplaceChange(e: Event): void {
           :data="posterData"
           :legend-mode="legendMode"
           :format="selectedFormat"
-          :sweep-angle-frac="sweepAngleFrac"
           :highlighted-rank-idx="highlightedRankIdx"
         />
-        <div class="exhibition-footer-row">
-          <p class="inspection-hint">
-            Hover or tap any ring or groove on the record to inspect its meaning
-          </p>
-          <button
-            type="button"
-            class="timeline-sweep-btn"
-            :class="{ 'is-playing': isTimelinePlaying }"
-            :aria-pressed="isTimelinePlaying"
-            @click="toggleTimelineSweep"
-          >
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-              <polygon
-                v-if="!isTimelinePlaying"
-                points="3,2 10,6 3,10"
-                fill="currentColor"
-              />
-              <g v-else fill="currentColor">
-                <rect x="2.5" y="2.2" width="2.4" height="7.6" rx="0.5" />
-                <rect x="7.1" y="2.2" width="2.4" height="7.6" rx="0.5" />
-              </g>
-            </svg>
-            <span>{{ isTimelinePlaying ? 'Pause Sweep' : 'Play Timeline' }}</span>
-          </button>
-        </div>
+        <p class="inspection-hint">
+          Hover or tap any ring or groove on the record to inspect its meaning
+        </p>
       </div>
     </main>
   </div>
@@ -1248,11 +1103,6 @@ function onReplaceChange(e: Event): void {
   grid-template-columns: 1fr 1fr 1fr;
 }
 
-.poster-title-label {
-  display: block;
-  margin-top: 12px;
-}
-
 .title-input-wrap {
   position: relative;
   display: flex;
@@ -1315,47 +1165,6 @@ function onReplaceChange(e: Event): void {
 
 .title-clear-btn:hover {
   color: var(--ink-primary);
-  background-color: var(--surface-hover-subtle);
-}
-
-.exhibition-footer-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 10px;
-}
-
-.exhibition-footer-row .inspection-hint {
-  margin: 0;
-}
-
-.timeline-sweep-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid var(--border-control);
-  border-radius: 999px;
-  background-color: transparent;
-  font-size: 0.75rem;
-  color: var(--ink-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    color 0.18s var(--ease-out-expo),
-    border-color 0.18s var(--ease-out-expo),
-    background-color 0.18s var(--ease-out-expo);
-}
-
-.timeline-sweep-btn:hover,
-.timeline-sweep-btn.is-playing {
-  color: var(--ink-primary);
-  border-color: var(--accent-terracotta);
-}
-
-.timeline-sweep-btn.is-playing {
   background-color: var(--surface-hover-subtle);
 }
 
@@ -1865,19 +1674,6 @@ function onReplaceChange(e: Event): void {
   .dismiss-studio-error-btn {
     width: 44px;
     height: 44px;
-  }
-
-  .exhibition-footer-row {
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    margin-top: 12px;
-  }
-
-  .timeline-sweep-btn {
-    min-height: 44px;
-    padding: 0 18px;
-    font-size: 0.8125rem;
   }
 }
 

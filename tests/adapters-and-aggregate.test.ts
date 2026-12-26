@@ -483,12 +483,6 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
       (m) => m.kind === 'year' && Boolean(m.label),
     )
     expect(labeledYears).toHaveLength(9)
-
-    const rolling = aggregatePosterData(demo, 'rolling12', 'artists')
-    expect(rolling.headerTitle).toBe('THE LAST 12 MONTHS')
-    expect(rolling.resolution).toBe('weekly')
-    expect(rolling.yearsCovered).toEqual([2025, 2026])
-    expect(rolling.numColumns).toBeGreaterThanOrEqual(52)
   })
 
   it('picks the most recent active year (>= 20 plays) when a trailing new year only has a few plays', () => {

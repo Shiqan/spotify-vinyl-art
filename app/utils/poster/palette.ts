@@ -1,5 +1,4 @@
 export type PosterTheme = 'light' | 'dark'
-export type PosterStockPreference = 'auto' | PosterTheme
 
 export interface PosterColorPalette {
   readonly paper: string

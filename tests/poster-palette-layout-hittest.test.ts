@@ -279,7 +279,7 @@ describe('utils/poster/layout.ts', () => {
     }
   })
 
-  it('builds poster export filenames for dark theme, rolling12, multi-year all, and single-year scopes', () => {
+  it('builds poster export filenames for dark theme, multi-year all, and single-year scopes', () => {
     expect(
       buildPosterExportFilename(
         { scope: 2026, yearsCovered: [2026], theme: 'dark' },
@@ -287,22 +287,6 @@ describe('utils/poster/layout.ts', () => {
         'png',
       ),
     ).toBe('how-2026-sounded-dark-300dpi.png')
-
-    expect(
-      buildPosterExportFilename(
-        { scope: 'rolling12', yearsCovered: [2025, 2026], theme: 'light' },
-        'poster-3-4',
-        'png',
-      ),
-    ).toBe('the-last-12-months-300dpi.png')
-
-    expect(
-      buildPosterExportFilename(
-        { scope: 'rolling12', yearsCovered: [2025, 2026], theme: 'dark' },
-        'wallpaper-9-16',
-        'svg',
-      ),
-    ).toBe('the-last-12-months-wallpaper-dark-vector.svg')
 
     expect(
       buildPosterExportFilename(

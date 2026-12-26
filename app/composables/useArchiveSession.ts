@@ -24,7 +24,6 @@ import {
   type TimeScope,
 } from '~/utils/poster/aggregate'
 import type { LegendMode, PosterFormat } from '~/utils/poster/layout'
-import type { PosterStockPreference, PosterTheme } from '~/utils/poster/palette'
 import {
   clearArchiveCache,
   loadArchiveFromCache,
@@ -38,7 +37,6 @@ const selectedScope = ref<TimeScope>(2026)
 const selectedGrouping = ref<GroupingDimension>('artists')
 const legendMode = ref<LegendMode>('minimal')
 const selectedFormat = ref<PosterFormat>('poster-3-4')
-const posterStockPreference = ref<PosterStockPreference>('auto')
 const customTitle = ref<string>('')
 
 const isParsing = ref<boolean>(false)
@@ -103,17 +101,11 @@ export function useArchiveSession() {
     () => basePosterData.value?.headerTitle ?? '',
   )
 
-  const resolvedPosterTheme = computed<PosterTheme>(() =>
-    posterStockPreference.value === 'auto'
-      ? resolvedTheme.value
-      : posterStockPreference.value,
-  )
-
   const posterData = computed<AggregatedPosterData | null>(() => {
     if (!basePosterData.value) return null
     return applyPosterPresentation(
       basePosterData.value,
-      resolvedPosterTheme.value,
+      resolvedTheme.value,
       customTitle.value,
     )
   })
@@ -253,7 +245,6 @@ export function useArchiveSession() {
     selectedGrouping,
     legendMode,
     selectedFormat,
-    posterStockPreference,
     customTitle,
     defaultPosterTitle,
     posterData,

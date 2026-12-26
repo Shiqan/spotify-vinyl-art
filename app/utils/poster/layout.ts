@@ -599,11 +599,9 @@ export function buildPosterExportFilename(
   ext: 'png' | 'svg',
 ): string {
   const baseSlug =
-    data.scope === 'rolling12'
-      ? 'the-last-12-months'
-      : data.scope === 'all' && data.yearsCovered.length > 1
-        ? 'the-years-in-sound'
-        : `how-${data.yearsCovered[0] ?? 'rotation'}-sounded`
+    data.scope === 'all' && data.yearsCovered.length > 1
+      ? 'the-years-in-sound'
+      : `how-${data.yearsCovered[0] ?? 'rotation'}-sounded`
   const formatSuffix = POSTER_FORMATS[format].filenameSuffix
   const themeSuffix = data.theme === 'dark' ? '-dark' : ''
   const qualitySuffix = ext === 'svg' ? '-vector' : format === 'wallpaper-9-16' ? '-4k' : '-300dpi'

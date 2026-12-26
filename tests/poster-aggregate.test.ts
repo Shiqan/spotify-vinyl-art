@@ -5,8 +5,6 @@ import {
   applyPosterPresentation,
   pickDefaultYear,
 } from '../app/utils/poster/aggregate'
-import { hitTestPosterPoint } from '../app/utils/poster/hitTest'
-import { computePosterGeometry, fracToRad } from '../app/utils/poster/layout'
 
 function makePlay(overrides: Partial<NormalizedPlay> = {}): NormalizedPlay {
   return {
@@ -49,7 +47,7 @@ describe('aggregatePosterData edge cases', () => {
   it('handles an empty archive and scopes with 0 plays without throwing', () => {
     const emptyArchive = makeArchive([], [])
 
-    for (const scope of [2026, 'all', 'rolling12'] as const) {
+    for (const scope of [2026, 'all'] as const) {
       const result = aggregatePosterData(emptyArchive, scope, 'artists')
       expect(result.topEntities).toEqual([])
       expect(result.totalPlays).toBe(0)
@@ -232,30 +230,6 @@ describe('aggregatePosterData edge cases', () => {
     })
   })
 
-  it('rolling12 perimeter markers have no duplicate month divider ticks at the same angleFrac', () => {
-    const endDates = [
-      new Date(2026, 5, 15, 18, 0, 0),
-      new Date(2026, 11, 31, 20, 0, 0),
-      new Date(2026, 0, 5, 12, 0, 0),
-    ]
-
-    for (const endDate of endDates) {
-      const startDate = new Date(endDate.getFullYear() - 1, endDate.getMonth(), endDate.getDate() + 2)
-      const archive = makeArchive([
-        makePlay({ ts: startDate.getTime(), artistName: 'Early Artist' }),
-        makePlay({ ts: endDate.getTime(), artistName: 'Late Artist' }),
-      ])
-
-      const result = aggregatePosterData(archive, 'rolling12', 'artists')
-      const monthDividerFracs = result.perimeterMarkers
-        .filter((m) => m.kind === 'month' && m.angleFrac > 0.0001)
-        .map((m) => m.angleFrac)
-
-      expect(monthDividerFracs.length).toBeGreaterThanOrEqual(10)
-      expect(new Set(monthDividerFracs).size).toBe(monthDividerFracs.length)
-    }
-  })
-
   describe('pickDefaultYear', () => {
     it('returns the current year when availableYears is empty', () => {
       const emptyArchive = makeArchive([], [])
@@ -341,24 +315,5 @@ describe('aggregatePosterData edge cases', () => {
 
     const empty = aggregatePosterData(makeArchive([], []), 2026, 'artists')
     expect(empty.fingerprintMetrics.peakBucketLabel).toBe('—')
-  })
-
-  it('includes calendar year in rolling12 bucket labels even when all plays fell in one calendar year', () => {
-    const archive = makeArchive(
-      [makePlay({ ts: new Date(2026, 10, 15, 14, 0, 0).getTime(), msPlayed: 240_000 })],
-      [2026],
-    )
-    const agg = aggregatePosterData(archive, 'rolling12', 'artists')
-    const { cx, cy, discRadius: R } = computePosterGeometry(1200, 'poster', false)
-    const theta0 = fracToRad(0.5 / agg.numColumns)
-    const hit = hitTestPosterPoint(
-      cx + Math.cos(theta0) * R * 1.03,
-      cy + Math.sin(theta0) * R * 1.03,
-      agg,
-      false,
-      1200,
-    )
-    expect(hit?.zone).toBe('perimeter')
-    expect(hit?.title).toContain('2025')
   })
 })

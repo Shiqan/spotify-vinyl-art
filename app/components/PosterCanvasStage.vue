@@ -29,12 +29,10 @@ const props = withDefaults(
     data: AggregatedPosterData
     legendMode: LegendMode
     format?: PosterFormat
-    sweepAngleFrac?: number | null
     highlightedRankIdx?: number | null
   }>(),
   {
     format: 'poster-3-4',
-    sweepAngleFrac: null,
     highlightedRankIdx: null,
   },
 )
@@ -215,40 +213,7 @@ const highlightedGrooveRing = computed(() => {
   }
 })
 
-const sweepLineCoords = computed(() => {
-  if (props.sweepAngleFrac === null || props.sweepAngleFrac === undefined) return null
-  const { cx, cy, discRadius: R } = layout.value
-  const theta = fracToRad(props.sweepAngleFrac)
-  return {
-    x1: cx + Math.cos(theta) * R * 0.03,
-    y1: cy + Math.sin(theta) * R * 0.03,
-    x2: cx + Math.cos(theta) * R * 1.03,
-    y2: cy + Math.sin(theta) * R * 1.03,
-  }
-})
-
-const sweepInspection = computed<PosterHoverInspection | null>(() => {
-  if (
-    hoverInspection.value ||
-    props.sweepAngleFrac === null ||
-    props.sweepAngleFrac === undefined
-  ) {
-    return null
-  }
-  const { cx, cy, discRadius: R, width } = layout.value
-  const theta = fracToRad(props.sweepAngleFrac)
-  // Read the crown ring at 0.798 R to get the active period and leader.
-  return hitTestPosterPoint(
-    cx + Math.cos(theta) * R * 0.798,
-    cy + Math.sin(theta) * R * 0.798,
-    props.data,
-    props.legendMode,
-    width,
-    props.format,
-  )
-})
-
-const activeInspection = computed(() => hoverInspection.value ?? sweepInspection.value)
+const activeInspection = hoverInspection
 
 const liveAnnouncement = computed(() => {
   if (!activeInspection.value) return ''
@@ -293,7 +258,7 @@ const highlightSectorPath = computed<string | null>(() => {
 })
 
 const placardStyle = computed(() => {
-  if (isTouchPinned.value || (!hoverInspection.value && sweepInspection.value)) return {}
+  if (isTouchPinned.value) return {}
   const x = Math.max(8, Math.min(92, pointerPct.value.x))
   const y = Math.max(8, Math.min(92, pointerPct.value.y))
   const flipLeft = x > 52
@@ -720,17 +685,6 @@ onBeforeUnmount(() => {
           </g>
         </g>
 
-        <line
-          v-if="sweepLineCoords"
-          :x1="sweepLineCoords.x1.toFixed(2)"
-          :y1="sweepLineCoords.y1.toFixed(2)"
-          :x2="sweepLineCoords.x2.toFixed(2)"
-          :y2="sweepLineCoords.y2.toFixed(2)"
-          stroke="var(--stage-accent-terracotta)"
-          stroke-opacity="0.86"
-          stroke-width="1.4"
-        />
-
         <text
           :x="layout.footer.x"
           :y="layout.footer.y"
@@ -913,7 +867,6 @@ onBeforeUnmount(() => {
         class="poster-loupe-card"
         :class="{
           'is-touch-docked': isTouchPinned,
-          'is-sweep-docked': !hoverInspection && Boolean(sweepInspection),
         }"
         :style="placardStyle"
       >
@@ -1108,16 +1061,6 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 
-.poster-loupe-card.is-sweep-docked {
-  left: 14px !important;
-  top: 14px !important;
-  right: auto !important;
-  bottom: auto !important;
-  width: 268px;
-  transform: none !important;
-  pointer-events: none;
-}
-
 .loupe-title-row {
   display: flex;
   align-items: center;
@@ -1195,8 +1138,7 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
-  .poster-loupe-card,
-  .poster-loupe-card.is-sweep-docked {
+  .poster-loupe-card {
     position: relative;
     left: auto !important;
     right: auto !important;

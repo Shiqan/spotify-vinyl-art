@@ -17,7 +17,6 @@ describe('useArchiveSession & race guards', () => {
 
     const session = useArchiveSession()
     await session.clearSessionData()
-    session.posterStockPreference.value = 'auto'
     session.customTitle.value = ''
   })
 
@@ -105,7 +104,7 @@ describe('useArchiveSession & race guards', () => {
     expect(session.activeArchive.value?.sourceLabel).toContain('Demo')
   })
 
-  it('parses uploaded JSON files via main-thread fallback and applies stock/title presentation cleanly', async () => {
+  it('parses uploaded JSON files via main-thread fallback and applies title presentation cleanly', async () => {
     const session = useArchiveSession()
     const payload = JSON.stringify([
       {
@@ -128,9 +127,7 @@ describe('useArchiveSession & race guards', () => {
     expect(session.defaultPosterTitle.value).toBe('HOW 2026 SOUNDED')
     expect(session.posterData.value?.theme).toBe('light')
 
-    session.posterStockPreference.value = 'dark'
     session.customTitle.value = 'Spring Rotation'
-    expect(session.posterData.value?.theme).toBe('dark')
     expect(session.posterData.value?.headerTitle).toBe('Spring Rotation')
   })
 })
