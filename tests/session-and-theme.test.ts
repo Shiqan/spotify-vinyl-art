@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { strToU8 } from 'fflate'
-import { triggerBlobDownload } from '../utils/poster/download'
-import { useArchiveSession } from '../composables/useArchiveSession'
-import { useThemeMode } from '../composables/useThemeMode'
-import type { NormalizedArchive } from '../utils/adapters/types'
+import { triggerBlobDownload } from '../app/utils/poster/download'
+import { useArchiveSession } from '../app/composables/useArchiveSession'
+import { useThemeMode } from '../app/composables/useThemeMode'
+import type { NormalizedArchive } from '../app/utils/adapters/types'
 
 describe('useArchiveSession & race guards', () => {
   const origWin = Object.getOwnPropertyDescriptor(globalThis, 'window')

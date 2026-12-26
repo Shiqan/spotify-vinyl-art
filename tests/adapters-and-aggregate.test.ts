@@ -4,16 +4,16 @@ import {
   isCandidateSpotifyJsonName,
   parseSpotifyTimestamp,
   spotifyAdapter,
-} from '../utils/adapters/spotify'
+} from '../app/utils/adapters/spotify'
 import {
   getAcceptedFileExtensions,
   parseFilesWithAdapters,
   registerAdapter,
   unregisterAdapter,
-} from '../utils/adapters/registry'
-import type { MusicHistoryAdapter, NormalizedArchive } from '../utils/adapters/types'
-import { createDemoArchive } from '../utils/adapters/demo'
-import { aggregatePosterData, localCalendarDayDiff } from '../utils/poster/aggregate'
+} from '../app/utils/adapters/registry'
+import type { MusicHistoryAdapter, NormalizedArchive } from '../app/utils/adapters/types'
+import { createDemoArchive } from '../app/utils/adapters/demo'
+import { aggregatePosterData, localCalendarDayDiff } from '../app/utils/poster/aggregate'
 import {
   POSTER_FORMATS,
   POSTER_FORMAT_LIST,
@@ -28,22 +28,22 @@ import {
   fracToRad,
   radToFrac,
   type LegendMode,
-} from '../utils/poster/layout'
-import { buildPosterSvgString } from '../utils/poster/exportPosterSvg'
-import { hitTestPosterPoint } from '../utils/poster/hitTest'
+} from '../app/utils/poster/layout'
+import { buildPosterSvgString } from '../app/utils/poster/exportPosterSvg'
+import { hitTestPosterPoint } from '../app/utils/poster/hitTest'
 import {
   DARK_POSTER_COLORS,
   DARK_TOP_FIVE_INKS,
   POSTER_COLORS,
   TOP_FIVE_INKS,
-} from '../utils/poster/palette'
+} from '../app/utils/poster/palette'
 import {
   MAX_UPLOAD_TOTAL_BYTES,
   filterAcceptedFiles,
   validateCandidateFiles,
   withParseTimeout,
-} from '../utils/adapters/uploadGuard'
-import { pickDefaultYear } from '../composables/useArchiveSession'
+} from '../app/utils/adapters/uploadGuard'
+import { pickDefaultYear } from '../app/composables/useArchiveSession'
 
 describe('Spotify Adapter', () => {
   it('parses Extended Streaming History JSON and filters podcasts, audiobooks, and <30s skips', async () => {

@@ -4,21 +4,21 @@ import {
   isCandidateSpotifyJsonName,
   parseSpotifyTimestamp,
   spotifyAdapter,
-} from '../utils/adapters/spotify'
+} from '../app/utils/adapters/spotify'
 import {
   getRegisteredAdapters,
   parseFilesWithAdapters,
   registerAdapter,
   unregisterAdapter,
-} from '../utils/adapters/registry'
+} from '../app/utils/adapters/registry'
 import {
   AdapterParseError,
   DEFAULT_EXPECTED_FORMAT_HINT,
   type AdapterParseProgress,
   type MusicHistoryAdapter,
   type NormalizedArchive,
-} from '../utils/adapters/types'
-import { validateCandidateFiles, withParseTimeout } from '../utils/adapters/uploadGuard'
+} from '../app/utils/adapters/types'
+import { validateCandidateFiles, withParseTimeout } from '../app/utils/adapters/uploadGuard'
 
 function makeDummyArchive(overrides: Partial<NormalizedArchive> = {}): NormalizedArchive {
   return {

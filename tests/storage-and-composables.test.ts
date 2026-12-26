@@ -3,9 +3,9 @@ import {
   clearArchiveCache,
   loadArchiveFromCache,
   saveArchiveToCache,
-} from '../utils/storage/archiveStore'
-import type { NormalizedArchive } from '../utils/adapters/types'
-import { useFileDrop } from '../composables/useFileDrop'
+} from '../app/utils/storage/archiveStore'
+import type { NormalizedArchive } from '../app/utils/adapters/types'
+import { useFileDrop } from '../app/composables/useFileDrop'
 
 function createSampleArchive(overrides: Partial<NormalizedArchive> = {}): NormalizedArchive {
   return {

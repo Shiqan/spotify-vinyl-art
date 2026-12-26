@@ -360,7 +360,7 @@ export function hitTestPosterPoint(
 
     return {
       zone: 'dots',
-      zoneTag: `7-Ring Calendar · Ring ${weekday + 1}/7 (${WEEKDAY_FULL[weekday].slice(0, 3)})`,
+      zoneTag: `7-Ring Calendar · Ring ${weekday + 1}/7 (${(WEEKDAY_FULL[weekday] ?? '').slice(0, 3)})`,
       title: dayTitle,
       metric,
       explanation:

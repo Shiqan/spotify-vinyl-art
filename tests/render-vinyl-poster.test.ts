@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { NormalizedArchive, NormalizedPlay } from '../utils/adapters/types'
-import { aggregatePosterData } from '../utils/poster/aggregate'
+import type { NormalizedArchive, NormalizedPlay } from '../app/utils/adapters/types'
+import { aggregatePosterData } from '../app/utils/poster/aggregate'
 import {
   POSTER_FORMAT_LIST,
   computePerimeterElements,
   computePosterLayout,
   type LegendMode,
-} from '../utils/poster/layout'
-import type { PosterTheme } from '../utils/poster/palette'
-import { renderVinylArtwork } from '../utils/poster/renderVinylPoster'
+} from '../app/utils/poster/layout'
+import type { PosterTheme } from '../app/utils/poster/palette'
+import { renderVinylArtwork } from '../app/utils/poster/renderVinylPoster'
 
 interface FillTextCall {
   text: string

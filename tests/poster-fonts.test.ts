@@ -5,7 +5,7 @@ import {
   loadEmbeddedPosterFontCss,
   loadPosterFontAssets,
   resetPosterFontCache,
-} from '../utils/poster/fonts'
+} from '../app/utils/poster/fonts'
 
 describe('utils/poster/fonts.ts', () => {
   const origDoc = Object.getOwnPropertyDescriptor(globalThis, 'document')

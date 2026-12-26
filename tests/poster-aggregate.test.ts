@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { NormalizedArchive, NormalizedPlay } from '../utils/adapters/types'
+import type { NormalizedArchive, NormalizedPlay } from '../app/utils/adapters/types'
 import {
   aggregatePosterData,
   applyPosterPresentation,
   pickDefaultYear,
-} from '../utils/poster/aggregate'
-import { hitTestPosterPoint } from '../utils/poster/hitTest'
-import { computePosterGeometry, fracToRad } from '../utils/poster/layout'
+} from '../app/utils/poster/aggregate'
+import { hitTestPosterPoint } from '../app/utils/poster/hitTest'
+import { computePosterGeometry, fracToRad } from '../app/utils/poster/layout'
 
 function makePlay(overrides: Partial<NormalizedPlay> = {}): NormalizedPlay {
   return {

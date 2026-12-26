@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { NormalizedArchive, NormalizedPlay } from '../utils/adapters/types'
-import { aggregatePosterData, type AngularBucket } from '../utils/poster/aggregate'
-import { hitTestPosterPoint } from '../utils/poster/hitTest'
+import type { NormalizedArchive, NormalizedPlay } from '../app/utils/adapters/types'
+import { aggregatePosterData, type AngularBucket } from '../app/utils/poster/aggregate'
+import { hitTestPosterPoint } from '../app/utils/poster/hitTest'
 import {
   DISC_RINGS,
   buildAnnotatedGaugeRows,
@@ -18,8 +18,8 @@ import {
   deterministicHash,
   fracToRad,
   truncateLabel,
-} from '../utils/poster/layout'
-import { buildPosterSvgString } from '../utils/poster/exportPosterSvg'
+} from '../app/utils/poster/layout'
+import { buildPosterSvgString } from '../app/utils/poster/exportPosterSvg'
 import {
   DARK_POSTER_COLORS,
   DARK_TOP_FIVE_INKS,
@@ -29,7 +29,7 @@ import {
   getPosterPalette,
   getTopFiveInks,
   hexToRgba,
-} from '../utils/poster/palette'
+} from '../app/utils/poster/palette'
 
 function makeArchive(plays: NormalizedPlay[], availableYears: number[]): NormalizedArchive {
   const totalMinutes = Math.round(plays.reduce((sum, p) => sum + p.msPlayed, 0) / 60_000)
