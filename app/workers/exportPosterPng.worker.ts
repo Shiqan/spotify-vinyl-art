@@ -1,5 +1,10 @@
 import type { AggregatedPosterData } from '../utils/poster/aggregate'
-import { POSTER_FORMATS, type LegendMode, type PosterFormat } from '../utils/poster/layout'
+import {
+  POSTER_FORMATS,
+  type CenterLabelStyle,
+  type LegendMode,
+  type PosterFormat,
+} from '../utils/poster/layout'
 import { renderVinylArtwork } from '../utils/poster/renderVinylPoster'
 
 export interface WorkerFontPayload {
@@ -15,6 +20,7 @@ export interface ExportPngWorkerRequest {
   data: AggregatedPosterData
   legendMode: LegendMode
   format: PosterFormat
+  centerStyle?: CenterLabelStyle
   fonts: WorkerFontPayload[]
 }
 
@@ -79,6 +85,7 @@ self.onmessage = async (event: MessageEvent<ExportPngWorkerRequest>) => {
       format: msg.format,
       theme: msg.data.theme,
       legendMode: msg.legendMode,
+      centerStyle: msg.centerStyle ?? 'clock',
       paperGrain: true,
     })
 

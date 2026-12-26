@@ -30,8 +30,17 @@ export interface DotCell {
   intensity: number
   /** Use 0 through 4 for Top-5 items, or -1 for all other items. */
   dominantTopRankIndex: number
+  dominantTopMinutes?: number
   colorHex: string
   isPeakDay?: boolean
+  peakRank?: number
+}
+
+export interface EraTransition {
+  angleFrac: number
+  col: number
+  fromRankIdx: number
+  toRankIdx: number
 }
 
 export interface AngularBucket {
@@ -93,7 +102,10 @@ export interface AggregatedPosterData {
   barcodePulses: FineBarcodePulse[]
   perimeterMarkers: PerimeterMarker[]
   eraTransitionFracs: number[]
+  eraTransitions?: EraTransition[]
   topEntityDebuts: { rankIdx: number; angleFrac: number; colorHex: string }[]
+  hourlyMinutes?: number[]
+  peakHour?: number
   fingerprintMetrics: FingerprintMetrics
 }
 
@@ -207,11 +219,13 @@ export function aggregatePosterData(
   let skippedCount = 0
   let longListenCount = 0
   let nocturnalCount = 0
+  const hourlyMs = new Array<number>(24).fill(0)
 
   for (let i = 0; i < scopedPlays.length; i++) {
     const p = scopedPlays[i]!
     const d = new Date(p.ts)
     const hour = d.getHours()
+    hourlyMs[hour] = (hourlyMs[hour] ?? 0) + p.msPlayed
     if (hour >= 20 || hour < 5) nocturnalCount++
     if (p.skipped !== undefined) {
       skipSignalTotal++
@@ -406,6 +420,8 @@ export function aggregatePosterData(
     const minutes = c.ms > 0 ? Math.max(1, Math.round(c.ms / 60_000)) : 0
     const intensity = c.ms > 0 ? Math.min(1, Math.sqrt(c.ms / 60_000 / cellP95)) : 0
     const bestTopIdx = findDominantTopIndex(c.topMs)
+    const dominantTopMinutes =
+      bestTopIdx >= 0 ? Math.round((c.topMs[bestTopIdx] ?? 0) / 60_000) : 0
     const colorHex =
       bestTopIdx >= 0 ? topFiveInks[bestTopIdx]!.hex : palette.inkMuted
 
@@ -416,6 +432,7 @@ export function aggregatePosterData(
       minutes,
       intensity,
       dominantTopRankIndex: bestTopIdx,
+      dominantTopMinutes,
       colorHex,
     }
   })
@@ -425,8 +442,10 @@ export function aggregatePosterData(
     .filter((item) => item.ms > 0)
     .sort((a, b) => b.ms - a.ms || a.idx - b.idx)
     .slice(0, 3)
-  for (const peak of topPeakIndices) {
+  for (let i = 0; i < topPeakIndices.length; i++) {
+    const peak = topPeakIndices[i]!
     dotMatrix[peak.idx]!.isPeakDay = true
+    dotMatrix[peak.idx]!.peakRank = i + 1
   }
 
   const bucketTotalP95 = percentile95(bucketAccums.map((b) => b.totalMs / 60_000))
@@ -579,6 +598,7 @@ export function aggregatePosterData(
       eraTransitionFracs.push(yFrac)
     }
   }
+  const eraTransitions: EraTransition[] = []
   let prevSustainedDom = -1
   for (let i = 0; i < buckets.length - 1; i++) {
     const dom = buckets[i]!.dominantTopIndex
@@ -590,11 +610,27 @@ export function aggregatePosterData(
         if (eraTransitionFracs.every((existing) => Math.abs(existing - frac) > 0.032)) {
           eraTransitionFracs.push(frac)
         }
+        eraTransitions.push({
+          angleFrac: frac,
+          col: i,
+          fromRankIdx: prevSustainedDom,
+          toRankIdx: dom,
+        })
       }
       prevSustainedDom = dom
     }
   }
   eraTransitionFracs.sort((a, b) => a - b)
+
+  const hourlyMinutes = hourlyMs.map((ms) => Math.round(ms / 60_000))
+  let peakHour = 0
+  let peakHourMs = -1
+  for (let h = 0; h < 24; h++) {
+    if (hourlyMs[h]! > peakHourMs) {
+      peakHourMs = hourlyMs[h]!
+      peakHour = h
+    }
+  }
 
   const songNoun = scopedPlays.length === 1 ? 'SONG' : 'SONGS'
   const minuteNoun = totalMinutes === 1 ? 'MINUTE' : 'MINUTES'
@@ -687,7 +723,10 @@ export function aggregatePosterData(
     barcodePulses,
     perimeterMarkers,
     eraTransitionFracs,
+    eraTransitions,
     topEntityDebuts,
+    hourlyMinutes,
+    peakHour,
     fingerprintMetrics: {
       replayLoyalty,
       discoveryBreadth,

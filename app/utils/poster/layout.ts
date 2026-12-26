@@ -7,6 +7,8 @@ import type {
 
 export type LegendMode = 'minimal' | 'colophon' | 'annotated'
 
+export type CenterLabelStyle = 'clock' | 'label'
+
 export type PosterFormat = 'poster-3-4' | 'vinyl-1-1' | 'wallpaper-9-16'
 
 export interface PosterFormatSpec {
@@ -1048,6 +1050,184 @@ export function deterministicHash(seed: number): () => number {
     let t = Math.imul(a ^ (a >>> 15), 1 | a)
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export interface CircadianNeedle {
+  hour: number
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  tipX: number
+  tipY: number
+  intensity: number
+  isPeak: boolean
+  isNocturnal: boolean
+}
+
+export interface CircadianCardinal {
+  text: string
+  x: number
+  y: number
+}
+
+export interface CircadianClockLayout {
+  needles: CircadianNeedle[]
+  cardinals: CircadianCardinal[]
+  baseRadius: number
+  cardinalFontPx: number
+}
+
+export function computeCircadianClock(
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  unit: number,
+): CircadianClockLayout {
+  const hourly = data.hourlyMinutes ?? new Array<number>(24).fill(0)
+  let maxMins = 0
+  let peakHour = data.peakHour ?? 0
+  for (let h = 0; h < 24; h++) {
+    const m = hourly[h] ?? 0
+    if (m > maxMins) {
+      maxMins = m
+      peakHour = h
+    }
+  }
+
+  const baseRadius = R * 0.106
+  const maxSpan = R * 0.126
+  const needles: CircadianNeedle[] = []
+
+  for (let h = 0; h < 24; h++) {
+    const mins = hourly[h] ?? 0
+    const intensity = maxMins > 0 && mins > 0 ? Math.min(1, Math.sqrt(mins / maxMins)) : 0
+    const angle = (h / 24) * Math.PI * 2 - Math.PI / 2
+    const cos = Math.cos(angle)
+    const sin = Math.sin(angle)
+    const len = intensity > 0 ? maxSpan * (0.14 + 0.86 * intensity) : maxSpan * 0.08
+    const rOut = baseRadius + len
+    needles.push({
+      hour: h,
+      x1: cx + cos * baseRadius,
+      y1: cy + sin * baseRadius,
+      x2: cx + cos * rOut,
+      y2: cy + sin * rOut,
+      tipX: cx + cos * (rOut + 2.4 * unit),
+      tipY: cy + sin * (rOut + 2.4 * unit),
+      intensity,
+      isPeak: maxMins > 0 && h === peakHour,
+      isNocturnal: h >= 20 || h < 5,
+    })
+  }
+
+  const cardinalR = R * 0.258
+  const cardinals: CircadianCardinal[] = [
+    { text: '00', x: cx, y: cy - cardinalR },
+    { text: '06', x: cx + cardinalR, y: cy },
+    { text: '12', x: cx, y: cy + cardinalR },
+    { text: '18', x: cx - cardinalR, y: cy },
+  ]
+
+  return {
+    needles,
+    cardinals,
+    baseRadius,
+    cardinalFontPx: Math.max(7.5, Math.round(9.5 * unit)),
+  }
+}
+
+export interface ArcGlyph {
+  char: string
+  x: number
+  y: number
+  rotateRad: number
+  rotateDeg: number
+}
+
+export function computeArcTextChars(
+  text: string,
+  cx: number,
+  cy: number,
+  radius: number,
+  centerAngleRad: number,
+  charStepRad: number,
+  bottomArc: boolean,
+): ArcGlyph[] {
+  const chars = Array.from(text)
+  if (chars.length === 0) return []
+  const totalSpan = charStepRad * Math.max(0, chars.length - 1)
+  const dir = bottomArc ? -1 : 1
+  const startAngle = centerAngleRad - (dir * totalSpan) / 2
+
+  return chars.map((char, i) => {
+    const a = startAngle + dir * i * charStepRad
+    const rotateRad = bottomArc ? a - Math.PI / 2 : a + Math.PI / 2
+    return {
+      char,
+      x: cx + Math.cos(a) * radius,
+      y: cy + Math.sin(a) * radius,
+      rotateRad,
+      rotateDeg: (rotateRad * 180) / Math.PI,
+    }
+  })
+}
+
+export interface PressingLabelLayout {
+  topGlyphs: ArcGlyph[]
+  bottomGlyphs: ArcGlyph[]
+  arcFontPx: number
+  leftStamp: { value: string; caption: string; x: number; y: number }
+  rightStamp: { value: string; caption: string; x: number; y: number }
+  stampValueFontPx: number
+  stampCaptionFontPx: number
+}
+
+export function computePressingLabel(
+  data: AggregatedPosterData,
+  cx: number,
+  cy: number,
+  R: number,
+  unit: number,
+): PressingLabelLayout {
+  const yearsText =
+    data.yearsCovered.length > 1
+      ? `${data.yearsCovered[0]}–${data.yearsCovered[data.yearsCovered.length - 1]}`
+      : String(data.yearsCovered[0] ?? '')
+  const topText = `SIDE A · ${yearsText} PRESSING`
+  const bottomText = `33⅓ RPM · ${data.distinctArtistsCount.toLocaleString('en-US')} ARTISTS`
+
+  const arcRadius = R * 0.244
+  const arcFontPx = Math.max(7.5, Math.round(9.2 * unit))
+  const charStepRad = (arcFontPx * 0.84) / Math.max(1, arcRadius)
+
+  const hoursVal =
+    data.totalMinutes >= 60
+      ? `${Math.round(data.totalMinutes / 60).toLocaleString('en-US')} HRS`
+      : `${data.totalMinutes} MIN`
+
+  const stampOffset = R * 0.148
+
+  return {
+    topGlyphs: computeArcTextChars(topText, cx, cy, arcRadius, -Math.PI / 2, charStepRad, false),
+    bottomGlyphs: computeArcTextChars(bottomText, cx, cy, arcRadius, Math.PI / 2, charStepRad, true),
+    arcFontPx,
+    leftStamp: {
+      value: data.totalPlays.toLocaleString('en-US'),
+      caption: 'PLAYS',
+      x: cx - stampOffset,
+      y: cy,
+    },
+    rightStamp: {
+      value: hoursVal,
+      caption: 'LISTENED',
+      x: cx + stampOffset,
+      y: cy,
+    },
+    stampValueFontPx: Math.max(9, Math.round(11.5 * unit)),
+    stampCaptionFontPx: Math.max(6.5, Math.round(7.8 * unit)),
   }
 }
 

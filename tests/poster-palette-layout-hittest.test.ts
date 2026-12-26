@@ -8,12 +8,14 @@ import {
   buildOpenDiscArcPath,
   buildPosterExportFilename,
   catmullRomValue,
+  computeCircadianClock,
   computeColophonLayout,
   computeDotMatrixMetrics,
   computeEraTransitionHatchLines,
   computeGrooveRuns,
   computePosterGeometry,
   computePosterLayout,
+  computePressingLabel,
   computeTrackedTextScale,
   deterministicHash,
   fracToRad,
@@ -510,5 +512,99 @@ describe('utils/poster/hitTest.ts', () => {
     const outsideHit = hitTestPosterPoint(outsidePt.x, outsidePt.y, agg, false, 1200)
     expect(outsideHit?.zone).toBe('crown')
     expect(outsideHit?.metric).toBe('Led outside Top 5 (75 min total)')
+    expect(outsideHit?.hint).toBeTruthy()
+    expect(outsideHit?.centerTitle).toBeTruthy()
+    expect(outsideHit?.highlight.anchorAngleFrac).toBeGreaterThanOrEqual(0)
+  })
+
+  it('computes 24h circadian clock and pressing label layouts and renders both in SVG export', () => {
+    const plays: NormalizedPlay[] = [
+      {
+        ts: new Date(2026, 2, 10, 22, 15, 0).getTime(),
+        msPlayed: 120 * 60_000,
+        trackName: 'Midnight Track',
+        artistName: 'Night Artist',
+        albumName: 'Night Album',
+      },
+      {
+        ts: new Date(2026, 2, 11, 14, 0, 0).getTime(),
+        msPlayed: 45 * 60_000,
+        trackName: 'Afternoon Track',
+        artistName: 'Day Artist',
+        albumName: 'Day Album',
+      },
+    ]
+    const archive = makeArchive(plays, [2026])
+    const agg = aggregatePosterData(archive, 2026, 'artists', 'light')
+
+    expect(agg.hourlyMinutes).toHaveLength(24)
+    expect(agg.hourlyMinutes?.[22]).toBe(120)
+    expect(agg.peakHour).toBe(22)
+
+    const clock = computeCircadianClock(agg, 600, 800, 450, 1)
+    expect(clock.needles).toHaveLength(24)
+    expect(clock.cardinals.map((c) => c.text)).toEqual(['00', '06', '12', '18'])
+    const peakNeedles = clock.needles.filter((n) => n.isPeak)
+    expect(peakNeedles).toHaveLength(1)
+    expect(peakNeedles[0]?.hour).toBe(22)
+    expect(peakNeedles[0]?.isNocturnal).toBe(true)
+
+    const label = computePressingLabel(agg, 600, 800, 450, 1)
+    expect(label.topGlyphs.map((g) => g.char).join('')).toContain('2026 PRESSING')
+    expect(label.bottomGlyphs.map((g) => g.char).join('')).toContain('33⅓ RPM')
+    expect(label.leftStamp.caption).toBe('PLAYS')
+    expect(label.rightStamp.caption).toBe('LISTENED')
+
+    const clockSvg = buildPosterSvgString(agg, { centerStyle: 'clock' })
+    expect(clockSvg).toContain('>00<')
+    expect(clockSvg).toContain('>18<')
+
+    const labelSvg = buildPosterSvgString(agg, { centerStyle: 'label' })
+    expect(labelSvg).toContain('PLAYS')
+    expect(labelSvg).toContain('LISTENED')
+  })
+
+  it('produces dynamic contextual stories for peak days, debuts, and spindle circadian summary', () => {
+    const plays: NormalizedPlay[] = [
+      {
+        ts: new Date(2026, 0, 5, 22, 0, 0).getTime(),
+        msPlayed: 240 * 60_000,
+        trackName: 'Opener',
+        artistName: 'Alpha',
+        albumName: 'First',
+      },
+      {
+        ts: new Date(2026, 5, 10, 22, 0, 0).getTime(),
+        msPlayed: 60 * 60_000,
+        trackName: 'Mid',
+        artistName: 'Alpha',
+        albumName: 'First',
+      },
+    ]
+    const archive = makeArchive(plays, [2026])
+    const agg = aggregatePosterData(archive, 2026, 'artists', 'light')
+    const { cx, cy, discRadius: R } = computePosterGeometry(1200, 'poster', false)
+
+    const spindleHit = hitTestPosterPoint(cx, cy, agg, false, 1200)
+    expect(spindleHit?.zone).toBe('spindle')
+    expect(spindleHit?.explanation).toContain('10 PM')
+    expect(spindleHit?.explanation).toContain('nocturnal')
+    expect(spindleHit?.hint).toContain('24h Clock')
+
+    const peakCell = agg.dotMatrix.find((c) => c.isPeakDay)
+    expect(peakCell).toBeDefined()
+    expect(peakCell?.peakRank).toBe(1)
+    const ringStep = (DISC_RINGS.dotOuter - DISC_RINGS.dotInner) / 6
+    const peakPt = bucketCenterPoint(
+      cx,
+      cy,
+      R,
+      DISC_RINGS.dotOuter - peakCell!.weekday * ringStep,
+      peakCell!.col,
+      agg.numColumns,
+    )
+    const peakHit = hitTestPosterPoint(peakPt.x, peakPt.y, agg, false, 1200)
+    expect(peakHit?.zone).toBe('dots')
+    expect(peakHit?.explanation).toContain('Peak day (#1 of the pressing)')
   })
 })

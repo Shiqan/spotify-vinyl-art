@@ -6,18 +6,22 @@ import {
   type PosterHoverInspection,
 } from '~/utils/poster/hitTest'
 import {
+  DISC_RINGS,
   POSTER_FORMATS,
   POSTER_LAYOUT,
   TOP_GROOVE_BANDS,
   buildAnnotatedGaugeRows,
   buildOpenDiscArcPath,
   computeAnnotatedCallouts,
+  computeCircadianClock,
   computeColophonLayout,
   computePerimeterElements,
   computePosterLayout,
+  computePressingLabel,
   computeSeamMicroLabels,
   computeTrackedTextScale,
   fracToRad,
+  type CenterLabelStyle,
   type LegendMode,
   type PosterFormat,
 } from '~/utils/poster/layout'
@@ -28,10 +32,12 @@ const props = withDefaults(
   defineProps<{
     data: AggregatedPosterData
     legendMode: LegendMode
+    centerStyle?: CenterLabelStyle
     format?: PosterFormat
     highlightedRankIdx?: number | null
   }>(),
   {
+    centerStyle: 'clock',
     format: 'poster-3-4',
     highlightedRankIdx: null,
   },
@@ -73,9 +79,11 @@ const posterPalette = computed(() => getPosterPalette(props.data.theme))
 const posterSheetStyle = computed(() => ({
   aspectRatio: `${layout.value.width} / ${layout.value.height}`,
   '--stage-paper': posterPalette.value.paper,
+  '--stage-paper-elevated': posterPalette.value.paperElevated,
   '--stage-ink-primary': posterPalette.value.inkPrimary,
   '--stage-ink-muted': posterPalette.value.inkMuted,
   '--stage-border-hairline': posterPalette.value.borderHairline,
+  '--stage-accent-ochre': posterPalette.value.ochre,
   '--stage-accent-terracotta': posterPalette.value.terracotta,
 }))
 
@@ -146,6 +154,59 @@ const openDiscArcPath = computed(() => {
 const seamMicroLabels = computed(() => {
   const { cx, cy, discRadius } = layout.value
   return computeSeamMicroLabels(cx, cy, discRadius)
+})
+
+const circadianClock = computed(() => {
+  const { cx, cy, discRadius, unit } = layout.value
+  return computeCircadianClock(props.data, cx, cy, discRadius, unit)
+})
+
+const pressingLabel = computed(() => {
+  const { cx, cy, discRadius, unit } = layout.value
+  return computePressingLabel(props.data, cx, cy, discRadius, unit)
+})
+
+const showCenterLiveReadout = computed(
+  () => Boolean(activeInspection.value && activeInspection.value.zone !== 'spindle'),
+)
+
+function clampCenterLine(text: string, maxChars: number): string {
+  const trimmed = text.trim()
+  if (trimmed.length <= maxChars) return trimmed
+  return `${trimmed.slice(0, maxChars - 1).trimEnd()}…`
+}
+
+const centerLiveReadout = computed(() => {
+  const info = activeInspection.value
+  if (!info || info.zone === 'spindle') return null
+  const zoneShort = info.zoneTag.split('·')[0]?.trim() ?? info.zoneTag
+  return {
+    title: clampCenterLine((info.centerTitle ?? info.title).toUpperCase(), 18),
+    metric: clampCenterLine(info.centerMetric ?? info.metric, 22),
+    zoneShort: clampCenterLine(zoneShort.toUpperCase(), 18),
+    accentColor: info.accentColor,
+  }
+})
+
+const radialPointerLine = computed(() => {
+  const info = activeInspection.value
+  if (!info || info.zone === 'spindle') return null
+  const angleFrac = info.highlight.anchorAngleFrac
+  if (angleFrac === undefined) return null
+  const { cx, cy, discRadius: R } = layout.value
+  const rStart = R * DISC_RINGS.labelCore
+  const rEnd = Math.max(rStart + 4, info.highlight.innerR - 4)
+  if (rEnd <= rStart + 2) return null
+  const theta = fracToRad(angleFrac)
+  const cos = Math.cos(theta)
+  const sin = Math.sin(theta)
+  return {
+    x1: cx + cos * rStart,
+    y1: cy + sin * rStart,
+    x2: cx + cos * rEnd,
+    y2: cy + sin * rEnd,
+    color: info.accentColor,
+  }
 })
 
 const colophonRows = computed(() => {
@@ -420,6 +481,7 @@ function redrawCanvas(): void {
     format: props.format,
     theme: props.data.theme,
     legendMode: props.legendMode,
+    centerStyle: props.centerStyle,
     paperGrain: true,
     includeTypographyAndTicks: false,
     highlightedRankIdx: props.highlightedRankIdx,
@@ -592,6 +654,160 @@ onBeforeUnmount(() => {
             {{ lbl.text }}
           </text>
         </g>
+
+        <g
+          class="poster-svg-center-printed"
+          :class="{ 'is-dimmed': showCenterLiveReadout }"
+        >
+          <template v-if="centerStyle === 'clock'">
+            <line
+              v-for="needle in circadianClock.needles"
+              :key="`cn-${needle.hour}`"
+              :x1="needle.x1.toFixed(2)"
+              :y1="needle.y1.toFixed(2)"
+              :x2="needle.x2.toFixed(2)"
+              :y2="needle.y2.toFixed(2)"
+              :stroke="
+                needle.isPeak
+                  ? 'var(--stage-accent-ochre)'
+                  : needle.isNocturnal && needle.intensity > 0.35
+                    ? 'var(--stage-accent-terracotta)'
+                    : 'var(--stage-ink-primary)'
+              "
+              :stroke-opacity="(needle.intensity > 0 ? 0.28 + 0.62 * needle.intensity : 0.18).toFixed(2)"
+              :stroke-width="Math.max(0.8, (needle.isPeak ? 1.85 : 1.15) * layout.unit)"
+              stroke-linecap="round"
+            />
+            <circle
+              v-for="needle in circadianClock.needles.filter((n) => n.isPeak)"
+              :key="`cp-${needle.hour}`"
+              :cx="needle.tipX.toFixed(2)"
+              :cy="needle.tipY.toFixed(2)"
+              :r="Math.max(1.5, 2.0 * layout.unit)"
+              fill="var(--stage-accent-ochre)"
+            />
+            <text
+              v-for="card in circadianClock.cardinals"
+              :key="`cc-${card.text}`"
+              :x="card.x.toFixed(2)"
+              :y="card.y.toFixed(2)"
+              text-anchor="middle"
+              dominant-baseline="central"
+              class="poster-svg-center-cardinal tabular-nums"
+              :style="{ fontSize: `${circadianClock.cardinalFontPx}px` }"
+            >
+              {{ card.text }}
+            </text>
+          </template>
+
+          <template v-else>
+            <text
+              v-for="(glyph, idx) in pressingLabel.topGlyphs"
+              :key="`pt-${idx}`"
+              :transform="`translate(${glyph.x.toFixed(2)}, ${glyph.y.toFixed(2)}) rotate(${glyph.rotateDeg.toFixed(2)})`"
+              text-anchor="middle"
+              dominant-baseline="central"
+              class="poster-svg-center-arc"
+              :style="{ fontSize: `${pressingLabel.arcFontPx}px` }"
+            >
+              {{ glyph.char }}
+            </text>
+            <text
+              v-for="(glyph, idx) in pressingLabel.bottomGlyphs"
+              :key="`pb-${idx}`"
+              :transform="`translate(${glyph.x.toFixed(2)}, ${glyph.y.toFixed(2)}) rotate(${glyph.rotateDeg.toFixed(2)})`"
+              text-anchor="middle"
+              dominant-baseline="central"
+              class="poster-svg-center-arc"
+              :style="{ fontSize: `${pressingLabel.arcFontPx}px` }"
+            >
+              {{ glyph.char }}
+            </text>
+            <g
+              v-for="(stamp, sIdx) in [pressingLabel.leftStamp, pressingLabel.rightStamp]"
+              :key="`ps-${sIdx}`"
+            >
+              <text
+                :x="stamp.x.toFixed(2)"
+                :y="(stamp.y - 5 * layout.unit).toFixed(2)"
+                text-anchor="middle"
+                dominant-baseline="central"
+                class="poster-svg-center-stamp-val tabular-nums"
+                :style="{ fontSize: `${pressingLabel.stampValueFontPx}px` }"
+              >
+                {{ stamp.value }}
+              </text>
+              <text
+                :x="stamp.x.toFixed(2)"
+                :y="(stamp.y + 7.5 * layout.unit).toFixed(2)"
+                text-anchor="middle"
+                dominant-baseline="central"
+                class="poster-svg-center-stamp-cap"
+                :style="{ fontSize: `${pressingLabel.stampCaptionFontPx}px` }"
+              >
+                {{ stamp.caption }}
+              </text>
+            </g>
+          </template>
+        </g>
+
+        <g v-if="centerLiveReadout" class="poster-svg-center-live">
+          <circle
+            :cx="layout.cx"
+            :cy="layout.cy"
+            :r="layout.discRadius * 0.272"
+            fill="var(--stage-paper-elevated)"
+            fill-opacity="0.93"
+          />
+          <circle
+            :cx="layout.cx"
+            :cy="layout.cy - 28 * layout.unit"
+            :r="Math.max(3.2, 4.0 * layout.unit)"
+            :fill="centerLiveReadout.accentColor"
+          />
+          <text
+            :x="layout.cx"
+            :y="layout.cy - 9 * layout.unit"
+            text-anchor="middle"
+            dominant-baseline="central"
+            class="poster-svg-center-live-title"
+            :style="{ fontSize: `${Math.max(9.5, Math.round(12.2 * layout.unit))}px` }"
+          >
+            {{ centerLiveReadout.title }}
+          </text>
+          <text
+            :x="layout.cx"
+            :y="layout.cy + 12 * layout.unit"
+            text-anchor="middle"
+            dominant-baseline="central"
+            class="poster-svg-center-live-metric tabular-nums"
+            :style="{ fontSize: `${Math.max(9, Math.round(11.4 * layout.unit))}px` }"
+          >
+            {{ centerLiveReadout.metric }}
+          </text>
+          <text
+            :x="layout.cx"
+            :y="layout.cy + 31 * layout.unit"
+            text-anchor="middle"
+            dominant-baseline="central"
+            class="poster-svg-center-live-zone"
+            :style="{ fontSize: `${Math.max(7.5, Math.round(8.6 * layout.unit))}px` }"
+          >
+            {{ centerLiveReadout.zoneShort }}
+          </text>
+        </g>
+
+        <line
+          v-if="radialPointerLine"
+          :x1="radialPointerLine.x1.toFixed(2)"
+          :y1="radialPointerLine.y1.toFixed(2)"
+          :x2="radialPointerLine.x2.toFixed(2)"
+          :y2="radialPointerLine.y2.toFixed(2)"
+          :stroke="radialPointerLine.color"
+          stroke-opacity="0.46"
+          stroke-width="1.15"
+          stroke-dasharray="2.5 3.5"
+        />
 
         <g
           v-if="highlightedGrooveRing && !activeInspection"
@@ -902,9 +1118,14 @@ onBeforeUnmount(() => {
           {{ activeInspection.explanation }}
         </p>
 
-        <span class="loupe-zone-tag">
-          {{ activeInspection.zoneTag }}
-        </span>
+        <div class="loupe-footer">
+          <span class="loupe-zone-tag">
+            {{ activeInspection.zoneTag }}
+          </span>
+          <p v-if="activeInspection.hint" class="loupe-hint">
+            {{ activeInspection.hint }}
+          </p>
+        </div>
       </div>
     </Transition>
   </div>
@@ -987,6 +1208,58 @@ onBeforeUnmount(() => {
   letter-spacing: 0.04em;
   fill: var(--stage-ink-muted);
   fill-opacity: 0.78;
+}
+
+.poster-svg-center-printed {
+  transition: opacity 0.18s var(--ease-out-expo);
+}
+
+.poster-svg-center-printed.is-dimmed {
+  opacity: 0.1;
+}
+
+.poster-svg-center-cardinal,
+.poster-svg-center-arc {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  fill: var(--stage-ink-muted);
+  fill-opacity: 0.84;
+}
+
+.poster-svg-center-stamp-val {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  fill: var(--stage-ink-primary);
+  fill-opacity: 0.9;
+}
+
+.poster-svg-center-stamp-cap {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  fill: var(--stage-ink-muted);
+  fill-opacity: 0.78;
+}
+
+.poster-svg-center-live-title {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  fill: var(--stage-ink-primary);
+}
+
+.poster-svg-center-live-metric {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  fill: var(--stage-accent-terracotta);
+}
+
+.poster-svg-center-live-zone {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  fill: var(--stage-ink-muted);
+  fill-opacity: 0.82;
 }
 
 .annotated-callout-title {
@@ -1113,18 +1386,31 @@ onBeforeUnmount(() => {
   margin: 0;
   padding-top: 7px;
   border-top: 1px solid var(--border-hairline);
-  font-size: 0.765rem;
+  font-size: 0.78rem;
   line-height: 1.48;
-  color: var(--ink-muted);
+  color: var(--ink-primary);
+}
+
+.loupe-footer {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
 }
 
 .loupe-zone-tag {
-  display: inline-block;
-  margin-top: 7px;
+  display: block;
   font-size: 0.6875rem;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--ink-muted);
+}
+
+.loupe-hint {
+  margin: 3px 0 0;
+  font-size: 0.71rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  font-style: italic;
 }
 
 .loupe-fade-enter-active,

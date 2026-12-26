@@ -11,6 +11,7 @@ import type {
 import {
   POSTER_FORMATS,
   POSTER_FORMAT_LIST,
+  type CenterLabelStyle,
   type LegendMode,
   type PosterFormat,
 } from '~/utils/poster/layout'
@@ -23,6 +24,7 @@ const props = defineProps<{
   selectedScope: TimeScope
   selectedGrouping: GroupingDimension
   legendMode: LegendMode
+  centerStyle?: CenterLabelStyle
   selectedFormat: PosterFormat
   customTitle: string
   defaultPosterTitle: string
@@ -35,6 +37,7 @@ const emit = defineEmits<{
   'update:selectedScope': [scope: TimeScope]
   'update:selectedGrouping': [grouping: GroupingDimension]
   'update:legendMode': [mode: LegendMode]
+  'update:centerStyle': [style: CenterLabelStyle]
   'update:selectedFormat': [format: PosterFormat]
   'update:customTitle': [title: string]
   replaceFiles: [files: FileList | File[]]
@@ -93,6 +96,14 @@ const legendModeHint = computed(() => {
   }
   return 'Includes ring callouts, fingerprint gauges & peak sparkline.'
 })
+
+const activeCenterStyle = computed<CenterLabelStyle>(() => props.centerStyle ?? 'clock')
+
+const centerStyleHint = computed(() =>
+  activeCenterStyle.value === 'clock'
+    ? '24-hour circadian listening rhythm around the spindle.'
+    : 'Archival pressing metadata & curved catalog lettering.',
+)
 
 const secondDimensionLabel = computed(() =>
   props.archive.hasAlbumMetadata ? 'Top Albums' : 'Top Tracks',
@@ -246,7 +257,12 @@ async function handleDownloadPng(): Promise<void> {
   exportError.value = ''
   exportSuccess.value = ''
   try {
-    await exportHighResPosterPng(props.posterData, props.legendMode, props.selectedFormat)
+    await exportHighResPosterPng(
+      props.posterData,
+      props.legendMode,
+      props.selectedFormat,
+      activeCenterStyle.value,
+    )
     const quality = props.selectedFormat === 'wallpaper-9-16' ? '4K' : '300-DPI'
     showExportSuccess(`Saved ${quality} PNG`)
   } catch (err) {
@@ -266,6 +282,7 @@ async function handleDownloadSvg(): Promise<void> {
     await exportPosterSvg(props.posterData, {
       format: props.selectedFormat,
       legendMode: props.legendMode,
+      centerStyle: activeCenterStyle.value,
     })
     showExportSuccess('Saved SVG')
   } catch (err) {
@@ -489,6 +506,31 @@ function onReplaceChange(e: Event): void {
             </button>
           </div>
           <p class="ledger-hint">{{ legendModeHint }}</p>
+        </section>
+
+        <section class="ledger-section" aria-labelledby="center-style-heading">
+          <h2 id="center-style-heading" class="ledger-label">Center label</h2>
+          <div class="segmented-toggle" role="group" aria-labelledby="center-style-heading">
+            <button
+              type="button"
+              class="segment-btn"
+              :class="{ 'is-active': activeCenterStyle === 'clock' }"
+              :aria-pressed="activeCenterStyle === 'clock'"
+              @click="emit('update:centerStyle', 'clock')"
+            >
+              24h Clock
+            </button>
+            <button
+              type="button"
+              class="segment-btn"
+              :class="{ 'is-active': activeCenterStyle === 'label' }"
+              :aria-pressed="activeCenterStyle === 'label'"
+              @click="emit('update:centerStyle', 'label')"
+            >
+              Pressing Label
+            </button>
+          </div>
+          <p class="ledger-hint">{{ centerStyleHint }}</p>
         </section>
 
         <section class="ledger-section" aria-labelledby="format-heading">
@@ -823,6 +865,7 @@ function onReplaceChange(e: Event): void {
         <PosterCanvasStage
           :data="posterData"
           :legend-mode="legendMode"
+          :center-style="activeCenterStyle"
           :format="selectedFormat"
           :highlighted-rank-idx="highlightedRankIdx"
         />

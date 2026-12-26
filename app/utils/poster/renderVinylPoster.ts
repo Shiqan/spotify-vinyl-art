@@ -9,6 +9,7 @@ import {
   buildAnnotatedGaugeRows,
   buildPosterExportFilename,
   computeAnnotatedCallouts,
+  computeCircadianClock,
   computeColophonLayout,
   computeDotMatrixMetrics,
   computeEraTransitionHatchLines,
@@ -16,9 +17,11 @@ import {
   computePerimeterElements,
   computePosterGeometry,
   computePosterLayout,
+  computePressingLabel,
   computeSeamMicroLabels,
   deterministicHash,
   fracToRad,
+  type CenterLabelStyle,
   type LegendMode,
   type PosterComputedLayout,
   type PosterDiscGeometry,
@@ -50,6 +53,7 @@ export interface RenderPosterOptions {
   theme?: PosterTheme
   showLegend?: boolean
   legendMode?: LegendMode
+  centerStyle?: CenterLabelStyle
   paperGrain?: boolean
   /** Set to false on screen so the SVG overlay draws crisp text and perimeter ticks. */
   includeTypographyAndTicks?: boolean
@@ -163,6 +167,7 @@ export function renderVinylArtwork(
   const format: PosterFormat = options.format ?? 'poster-3-4'
   const legendMode: LegendMode =
     options.legendMode ?? (options.showLegend ? 'colophon' : 'minimal')
+  const centerStyle: CenterLabelStyle = options.centerStyle ?? 'clock'
   const layout = computePosterLayout(options.width, options.mode, legendMode, format)
   const { width, height, cx, cy, discRadius, unit } = layout
   const hairline = Math.max(0.75, 0.9 * unit)
@@ -186,7 +191,7 @@ export function renderVinylArtwork(
     )
   }
 
-  drawSpindleCore(ctx, palette, cx, cy, discRadius, hairline)
+  drawSpindleCore(ctx, palette, data, cx, cy, discRadius, unit, hairline, centerStyle, includeText)
   drawStippledDiscoveryBand(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
   drawTopEntityGrooves(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
   drawPeakBarcodeRing(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
@@ -238,10 +243,14 @@ function drawPaperBackground(
 function drawSpindleCore(
   ctx: PosterCanvasContext,
   palette: PosterColorPalette,
+  data: AggregatedPosterData,
   cx: number,
   cy: number,
   R: number,
+  unit: number,
   hairline: number,
+  centerStyle: CenterLabelStyle,
+  includeDetails: boolean,
 ): void {
   ctx.save()
   ctx.beginPath()
@@ -255,7 +264,7 @@ function drawSpindleCore(
   for (const rFrac of [0.278, 0.244, 0.218, 0.098, 0.082]) {
     ctx.beginPath()
     ctx.arc(cx, cy, R * rFrac, 0, Math.PI * 2)
-    ctx.strokeStyle = hexToRgba(palette.inkMuted, rFrac < 0.12 ? 0.35 : 0.26)
+    ctx.strokeStyle = hexToRgba(palette.inkMuted, rFrac < 0.12 ? 0.35 : 0.22)
     ctx.lineWidth = hairline * 0.85
     ctx.stroke()
   }
@@ -265,9 +274,68 @@ function drawSpindleCore(
     ctx.beginPath()
     ctx.moveTo(cx + Math.cos(a) * R * 0.218, cy + Math.sin(a) * R * 0.218)
     ctx.lineTo(cx + Math.cos(a) * R * 0.244, cy + Math.sin(a) * R * 0.244)
-    ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.24)
+    ctx.strokeStyle = hexToRgba(palette.inkMuted, 0.22)
     ctx.lineWidth = hairline * 0.8
     ctx.stroke()
+  }
+
+  if (includeDetails) {
+    if (centerStyle === 'clock') {
+      const clock = computeCircadianClock(data, cx, cy, R, unit)
+      for (const needle of clock.needles) {
+        const strokeHex = needle.isPeak
+          ? palette.ochre
+          : needle.isNocturnal && needle.intensity > 0.35
+            ? palette.terracotta
+            : palette.inkPrimary
+        const alpha = needle.intensity > 0 ? 0.28 + 0.62 * needle.intensity : 0.18
+        ctx.beginPath()
+        ctx.moveTo(needle.x1, needle.y1)
+        ctx.lineTo(needle.x2, needle.y2)
+        ctx.strokeStyle = hexToRgba(strokeHex, alpha)
+        ctx.lineWidth = Math.max(0.8, (needle.isPeak ? 1.85 : 1.15) * unit)
+        ctx.lineCap = 'round'
+        ctx.stroke()
+
+        if (needle.isPeak) {
+          ctx.beginPath()
+          ctx.arc(needle.tipX, needle.tipY, Math.max(1.5, 2.0 * unit), 0, Math.PI * 2)
+          ctx.fillStyle = palette.ochre
+          ctx.fill()
+        }
+      }
+
+      ctx.font = `400 ${clock.cardinalFontPx}px "Source Serif 4", Georgia, serif`
+      ctx.fillStyle = hexToRgba(palette.inkMuted, 0.82)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      for (const card of clock.cardinals) {
+        ctx.fillText(card.text, card.x, card.y)
+      }
+    } else {
+      const label = computePressingLabel(data, cx, cy, R, unit)
+      ctx.font = `400 ${label.arcFontPx}px "Source Serif 4", Georgia, serif`
+      ctx.fillStyle = hexToRgba(palette.inkMuted, 0.85)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      for (const glyph of [...label.topGlyphs, ...label.bottomGlyphs]) {
+        ctx.save()
+        ctx.translate(glyph.x, glyph.y)
+        ctx.rotate(glyph.rotateRad)
+        ctx.fillText(glyph.char, 0, 0)
+        ctx.restore()
+      }
+
+      for (const stamp of [label.leftStamp, label.rightStamp]) {
+        ctx.font = `500 ${label.stampValueFontPx}px "Source Serif 4", Georgia, serif`
+        ctx.fillStyle = hexToRgba(palette.inkPrimary, 0.9)
+        ctx.fillText(stamp.value, stamp.x, stamp.y - 5 * unit)
+
+        ctx.font = `400 ${label.stampCaptionFontPx}px "Source Serif 4", Georgia, serif`
+        ctx.fillStyle = hexToRgba(palette.inkMuted, 0.78)
+        ctx.fillText(stamp.caption, stamp.x, stamp.y + 7.5 * unit)
+      }
+    }
   }
 
   ctx.beginPath()
@@ -986,6 +1054,7 @@ function renderPosterPngInWorker(
   data: AggregatedPosterData,
   legendMode: LegendMode,
   format: PosterFormat,
+  centerStyle: CenterLabelStyle,
   fonts: WorkerFontPayload[],
 ): Promise<Blob> {
   return new Promise<Blob>((resolve, reject) => {
@@ -1032,6 +1101,7 @@ function renderPosterPngInWorker(
       data,
       legendMode,
       format,
+      centerStyle,
       fonts,
     }
     const transferables = fonts.map((f) => f.buffer)
@@ -1043,6 +1113,7 @@ async function renderPosterPngOnMainThread(
   data: AggregatedPosterData,
   legendMode: LegendMode,
   format: PosterFormat,
+  centerStyle: CenterLabelStyle,
 ): Promise<Blob> {
   // Wait for one animation frame so the screen updates before Canvas work starts.
   if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
@@ -1065,6 +1136,7 @@ async function renderPosterPngOnMainThread(
     format,
     theme: data.theme,
     legendMode,
+    centerStyle,
     paperGrain: true,
   })
 
@@ -1079,6 +1151,7 @@ export async function exportHighResPosterPng(
   data: AggregatedPosterData,
   legend: boolean | LegendMode,
   format: PosterFormat = 'poster-3-4',
+  centerStyle: CenterLabelStyle = 'clock',
 ): Promise<void> {
   if (typeof document === 'undefined') return
 
@@ -1104,12 +1177,12 @@ export async function exportHighResPosterPng(
         unicodeRange: a.unicodeRange,
         buffer: a.buffer.slice(0),
       }))
-      blob = await renderPosterPngInWorker(data, legendMode, format, fonts)
+      blob = await renderPosterPngInWorker(data, legendMode, format, centerStyle, fonts)
     } catch {
-      blob = await renderPosterPngOnMainThread(data, legendMode, format)
+      blob = await renderPosterPngOnMainThread(data, legendMode, format, centerStyle)
     }
   } else {
-    blob = await renderPosterPngOnMainThread(data, legendMode, format)
+    blob = await renderPosterPngOnMainThread(data, legendMode, format, centerStyle)
   }
 
   const filename = buildPosterExportFilename(data, format, 'png')

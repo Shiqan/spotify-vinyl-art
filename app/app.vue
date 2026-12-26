@@ -10,6 +10,7 @@ const {
   selectedScope,
   selectedGrouping,
   legendMode,
+  centerStyle,
   selectedFormat,
   customTitle,
   defaultPosterTitle,
@@ -40,6 +41,7 @@ onMounted(() => {
         v-model:selected-scope="selectedScope"
         v-model:selected-grouping="selectedGrouping"
         v-model:legend-mode="legendMode"
+        v-model:center-style="centerStyle"
         v-model:selected-format="selectedFormat"
         v-model:custom-title="customTitle"
         :default-poster-title="defaultPosterTitle"

@@ -23,7 +23,7 @@ import {
   type GroupingDimension,
   type TimeScope,
 } from '~/utils/poster/aggregate'
-import type { LegendMode, PosterFormat } from '~/utils/poster/layout'
+import type { CenterLabelStyle, LegendMode, PosterFormat } from '~/utils/poster/layout'
 import {
   clearArchiveCache,
   loadArchiveFromCache,
@@ -36,6 +36,7 @@ const activeArchive = shallowRef<NormalizedArchive | null>(null)
 const selectedScope = ref<TimeScope>(2026)
 const selectedGrouping = ref<GroupingDimension>('artists')
 const legendMode = ref<LegendMode>('minimal')
+const centerStyle = ref<CenterLabelStyle>('clock')
 const selectedFormat = ref<PosterFormat>('poster-3-4')
 const customTitle = ref<string>('')
 
@@ -244,6 +245,7 @@ export function useArchiveSession() {
     selectedScope,
     selectedGrouping,
     legendMode,
+    centerStyle,
     selectedFormat,
     customTitle,
     defaultPosterTitle,

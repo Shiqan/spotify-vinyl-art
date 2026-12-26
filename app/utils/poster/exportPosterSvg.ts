@@ -10,16 +10,19 @@ import {
   buildOpenDiscArcPath,
   buildPosterExportFilename,
   computeAnnotatedCallouts,
+  computeCircadianClock,
   computeColophonLayout,
   computeDotMatrixMetrics,
   computeEraTransitionHatchLines,
   computeGrooveRuns,
   computePerimeterElements,
   computePosterLayout,
+  computePressingLabel,
   computeSeamMicroLabels,
   computeTrackedTextScale,
   deterministicHash,
   fracToRad,
+  type CenterLabelStyle,
   type LegendMode,
   type PosterFormat,
 } from './layout'
@@ -28,6 +31,7 @@ import { adjustHexLuminance, getPosterPalette, type PosterTheme } from './palett
 export interface ExportSvgOptions {
   format?: PosterFormat
   legendMode?: LegendMode
+  centerStyle?: CenterLabelStyle
   theme?: PosterTheme
   embeddedFontCss?: string
   measureTextWidth?: (text: string, font: string) => number
@@ -63,6 +67,7 @@ export function buildPosterSvgString(
 ): string {
   const format: PosterFormat = options.format ?? 'poster-3-4'
   const legendMode: LegendMode = options.legendMode ?? 'minimal'
+  const centerStyle: CenterLabelStyle = options.centerStyle ?? 'clock'
   const theme: PosterTheme = options.theme ?? data.theme ?? 'light'
   const palette = getPosterPalette(theme)
   const spec = POSTER_FORMATS[format]
@@ -104,8 +109,45 @@ export function buildPosterSvgString(
   for (let q = 0; q < 8; q++) {
     const a = (q / 8) * Math.PI * 2
     parts.push(
-      `<line x1="${n(cx + Math.cos(a) * R * 0.218)}" y1="${n(cy + Math.sin(a) * R * 0.218)}" x2="${n(cx + Math.cos(a) * R * 0.244)}" y2="${n(cy + Math.sin(a) * R * 0.244)}" stroke="${palette.inkMuted}" stroke-opacity="0.24" stroke-width="${n(hairline * 0.8)}" />`,
+      `<line x1="${n(cx + Math.cos(a) * R * 0.218)}" y1="${n(cy + Math.sin(a) * R * 0.218)}" x2="${n(cx + Math.cos(a) * R * 0.244)}" y2="${n(cy + Math.sin(a) * R * 0.244)}" stroke="${palette.inkMuted}" stroke-opacity="0.22" stroke-width="${n(hairline * 0.8)}" />`,
     )
+  }
+  if (centerStyle === 'clock') {
+    const clock = computeCircadianClock(data, cx, cy, R, unit)
+    for (const needle of clock.needles) {
+      const strokeHex = needle.isPeak
+        ? palette.ochre
+        : needle.isNocturnal && needle.intensity > 0.35
+          ? palette.terracotta
+          : palette.inkPrimary
+      const alpha = needle.intensity > 0 ? 0.28 + 0.62 * needle.intensity : 0.18
+      parts.push(
+        `<line x1="${n(needle.x1)}" y1="${n(needle.y1)}" x2="${n(needle.x2)}" y2="${n(needle.y2)}" stroke="${strokeHex}" stroke-opacity="${n(alpha)}" stroke-width="${n(Math.max(0.8, (needle.isPeak ? 1.85 : 1.15) * unit))}" stroke-linecap="round" />`,
+      )
+      if (needle.isPeak) {
+        parts.push(
+          `<circle cx="${n(needle.tipX)}" cy="${n(needle.tipY)}" r="${n(Math.max(1.5, 2.0 * unit))}" fill="${palette.ochre}" />`,
+        )
+      }
+    }
+    for (const card of clock.cardinals) {
+      parts.push(
+        `<text x="${n(card.x)}" y="${n(card.y)}" text-anchor="middle" dominant-baseline="central" class="serif-font" font-size="${n(clock.cardinalFontPx)}" fill="${palette.inkMuted}" fill-opacity="0.82">${escXml(card.text)}</text>`,
+      )
+    }
+  } else {
+    const label = computePressingLabel(data, cx, cy, R, unit)
+    for (const glyph of [...label.topGlyphs, ...label.bottomGlyphs]) {
+      parts.push(
+        `<text transform="translate(${n(glyph.x)}, ${n(glyph.y)}) rotate(${n(glyph.rotateDeg)})" text-anchor="middle" dominant-baseline="central" class="serif-font" font-size="${n(label.arcFontPx)}" fill="${palette.inkMuted}" fill-opacity="0.85">${escXml(glyph.char)}</text>`,
+      )
+    }
+    for (const stamp of [label.leftStamp, label.rightStamp]) {
+      parts.push(
+        `<text x="${n(stamp.x)}" y="${n(stamp.y - 5 * unit)}" text-anchor="middle" dominant-baseline="central" class="serif-font" font-weight="500" font-size="${n(label.stampValueFontPx)}" fill="${palette.inkPrimary}" fill-opacity="0.9">${escXml(stamp.value)}</text>`,
+        `<text x="${n(stamp.x)}" y="${n(stamp.y + 7.5 * unit)}" text-anchor="middle" dominant-baseline="central" class="serif-font" font-size="${n(label.stampCaptionFontPx)}" fill="${palette.inkMuted}" fill-opacity="0.78" letter-spacing="0.08em">${escXml(stamp.caption)}</text>`,
+      )
+    }
   }
   parts.push(
     `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(R * DISC_RINGS.spindle)}" fill="${palette.paperRecessed}" stroke="${palette.inkMuted}" stroke-opacity="0.45" stroke-width="${n(hairline)}" />`,
