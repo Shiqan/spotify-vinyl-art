@@ -46,6 +46,9 @@ export default defineNuxtConfig({
         },
         { name: 'theme-color', content: '#F4EFE6' },
       ],
+      link: [
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+      ],
       script: [
         {
           innerHTML: THEME_BOOT_SCRIPT,

@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, defineAsyncComponent, onMounted } from 'vue'
 import { useArchiveSession } from '~/composables/useArchiveSession'
 import { useThemeMode } from '~/composables/useThemeMode'
+
+const PosterStudioView = defineAsyncComponent(
+  () => import('~/components/PosterStudioView.vue'),
+)
 
 const { initThemeClient } = useThemeMode()
 

@@ -841,6 +841,7 @@ function onReplaceChange(e: Event): void {
               ref="replaceInputRef"
               type="file"
               class="visually-hidden"
+              aria-label="Replace Spotify JSON or ZIP files"
               multiple
               :accept="acceptedExts"
               @change="onReplaceChange"

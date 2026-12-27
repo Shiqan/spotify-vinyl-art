@@ -89,7 +89,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
           }"
           :aria-busy="isParsing"
           :aria-disabled="isParsing"
-          aria-label="Drop Spotify JSON or ZIP here, or press Enter to browse files"
           @click="openFilePicker"
           @keydown.enter.prevent="openFilePicker"
           @keydown.space.prevent="openFilePicker"
@@ -100,6 +99,7 @@ function onDropzonePointerLeave(e: PointerEvent): void {
             ref="fileInputRef"
             type="file"
             class="visually-hidden"
+            aria-label="Upload Spotify JSON or ZIP files"
             multiple
             :accept="acceptedExts"
             @change="onInputChange"
