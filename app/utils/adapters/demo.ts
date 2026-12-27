@@ -14,198 +14,233 @@ interface CatalogArtist {
 
 const DEMO_CATALOG: CatalogArtist[] = [
   {
-    name: 'Khruangbin',
+    name: 'Biffy Clyro',
     albums: [
       {
-        title: 'A LA SALA',
-        tracks: ['Fifteen Fifty-Three', 'May Ninth', 'Ada Jean', 'Pon Pón', 'Todavía Viva', 'Juegos y Nubes'],
-        peakMonths: [3, 4, 5, 6, 7],
-        activeYears: [2024, 2025, 2026],
-        weight: 1.45,
+        title: 'Futique',
+        tracks: ['Two People In Love', 'A Little Love', 'Goodbye', 'True Believer', 'Shot One', 'Woe Is Me, Wow Is You', "It's Chemical!"],
+        peakMonths: [0, 5, 8, 9, 10],
+        activeYears: [2025, 2026],
+        weight: 2.05,
       },
       {
-        title: 'Con Todo El Mundo',
-        tracks: ['Cómo Me Quieres', 'Lady and Man', 'Maria También', 'Evan Finds the Third Room'],
-        peakMonths: [5, 6, 7, 8],
+        title: 'Only Revolutions',
+        tracks: ['Many of Horror', 'Bubbles', 'Mountains', 'The Captain', 'God & Satan', 'Know Your Quarry'],
+        peakMonths: [2, 4, 7, 8, 9],
         activeYears: [2023, 2024, 2025, 2026],
-        weight: 1.15,
+        weight: 1.35,
       },
     ],
   },
   {
-    name: 'Radiohead',
+    name: 'YUNGBLUD',
     albums: [
       {
-        title: 'In Rainbows',
-        tracks: ['15 Step', 'Bodysnatchers', 'Nude', 'Weird Fishes/Arpeggi', 'All I Need', 'Reckoner', 'Jigsaw Falling Into Place'],
-        peakMonths: [0, 1, 9, 10, 11],
-        activeYears: [2023, 2024, 2025, 2026],
-        weight: 1.38,
-      },
-      {
-        title: 'Kid A',
-        tracks: ['Everything In Its Right Place', 'The National Anthem', 'How to Disappear Completely', 'Idioteque'],
-        peakMonths: [10, 11, 0, 1],
-        activeYears: [2023, 2025, 2026],
-        weight: 0.85,
-      },
-    ],
-  },
-  {
-    name: 'Floating Points',
-    albums: [
-      {
-        title: 'Cascade',
-        tracks: ['Vocoder', 'Key103', 'Birth4000', 'Del Oro', 'Fast Forward', 'Ocotillo'],
-        peakMonths: [1, 2, 3, 8, 9],
-        activeYears: [2024, 2025, 2026],
+        title: 'Idols',
+        tracks: ['Zombie', 'Hello Heaven, Hello', 'Ghosts', 'War', 'Suburban Requiem', 'War Pt. II'],
+        peakMonths: [1, 7, 8, 10, 11],
+        activeYears: [2025, 2026],
         weight: 1.25,
       },
       {
-        title: 'Promises',
-        tracks: ['Movement 1', 'Movement 3', 'Movement 6', 'Movement 7'],
-        peakMonths: [0, 10, 11],
+        title: 'YUNGBLUD',
+        tracks: ['Tissues', 'The Funeral', 'The Boy In The Black Dress', 'Memories (with WILLOW)', 'Cruel Kids', 'Sex Not Violence'],
+        peakMonths: [1, 2, 7, 8, 9],
         activeYears: [2023, 2024, 2025, 2026],
-        weight: 0.92,
+        weight: 0.95,
       },
     ],
   },
   {
-    name: 'Nala Sinephro',
+    name: 'Teddy Swims',
     albums: [
       {
-        title: 'Endlessness',
-        tracks: ['Continuum 1', 'Continuum 2', 'Continuum 3', 'Continuum 6', 'Continuum 10'],
-        peakMonths: [7, 8, 9, 10],
+        title: "I've Tried Everything But Therapy (Part 1)",
+        tracks: ['The Door', "Some Things I'll Never Know", 'Lose Control', 'What More Can I Say', "Goodbye's Been Good to You", 'Suitcase'],
+        peakMonths: [0, 1, 2, 4, 9],
+        activeYears: [2023, 2024, 2025, 2026],
+        weight: 1.5,
+      },
+      {
+        title: "I've Tried Everything But Therapy (Part 2)",
+        tracks: ['Funeral', 'Bad Dreams', 'Guilty', 'Not Your Man', 'Northern Lights', 'She Loves the Rain'],
+        peakMonths: [1, 2, 3, 5, 7],
+        activeYears: [2025, 2026],
+        weight: 1.05,
+      },
+    ],
+  },
+  {
+    name: 'RAYE',
+    albums: [
+      {
+        title: 'THIS MUSIC MAY CONTAIN HOPE.',
+        tracks: ["I Know You're Hurting.", 'Click Clack Symphony.', 'I Will Overcome.', 'Nightingale Lane.', 'Winter Woman.', 'Life Boat.'],
+        peakMonths: [2, 3, 5, 7, 9],
+        activeYears: [2026],
+        weight: 1.85,
+      },
+      {
+        title: 'My 21st Century Symphony.',
+        tracks: ['Escapism. - Live at the Royal Albert Hall', 'Oscar Winning Tears.', 'Black Mascara.', 'Ice Cream Man.', 'Worth It.'],
+        peakMonths: [1, 2, 3, 4, 7],
         activeYears: [2024, 2025, 2026],
-        weight: 1.22,
-      },
-      {
-        title: 'Space 1.8',
-        tracks: ['Space 1', 'Space 2', 'Space 4', 'Space 6', 'Space 8'],
-        peakMonths: [1, 2, 10, 11],
-        activeYears: [2023, 2024, 2026],
-        weight: 0.82,
+        weight: 1.1,
       },
     ],
   },
   {
-    name: 'Beth Gibbons',
+    name: 'Lewis Capaldi',
     albums: [
       {
-        title: 'Lives Outgrown',
-        tracks: ['Tell Me Who You Are Today', 'Floating On A Moment', 'Burden Of Life', 'Lost Changes', 'Reaching Out'],
-        peakMonths: [3, 4, 9, 10, 11],
-        activeYears: [2024, 2025, 2026],
-        weight: 1.12,
-      },
-    ],
-  },
-  {
-    name: 'Four Tet',
-    albums: [
-      {
-        title: 'Three',
-        tracks: ['Loved', 'Gliding Through Everything', 'Storm Crystals', 'Daydream Repeat', 'Three Drums'],
-        peakMonths: [2, 3, 4, 6],
-        activeYears: [2024, 2025, 2026],
-        weight: 0.72,
-      },
-    ],
-  },
-  {
-    name: 'aroop roy',
-    albums: [
-      {
-        title: 'Brasil Overdubs',
-        tracks: ['Quem Vai Querer', 'Tudo Que Voce Podia Ser', 'Reza'],
-        peakMonths: [5, 6, 7],
+        title: 'Broken By Desire To Be Heavenly Sent',
+        tracks: ['Wish You The Best', 'Forget Me', 'Heavenly Kind Of State Of Mind', 'Pointless', 'Strangers', 'A Cure For Minds Unwell'],
+        peakMonths: [0, 1, 6, 7, 10],
         activeYears: [2023, 2024, 2025, 2026],
-        weight: 0.55,
+        weight: 1.05,
       },
-    ],
-  },
-  {
-    name: 'Sufjan Stevens',
-    albums: [
       {
-        title: 'Javelin',
-        tracks: ['Goodbye Evergreen', 'Will Anybody Ever Love Me?', 'Everything That Rises', 'Shit Talk'],
-        peakMonths: [9, 10, 11, 0],
+        title: 'Divinely Uninspired To A Hellish Extent',
+        tracks: ['Before You Go', 'Someone You Loved', 'Bruises', 'Grace', 'Forever', 'Hold Me While You Wait'],
+        peakMonths: [0, 1, 5, 10, 11],
         activeYears: [2023, 2024, 2025, 2026],
-        weight: 0.68,
+        weight: 0.75,
       },
     ],
   },
   {
-    name: 'Boards of Canada',
+    name: 'Panic! At The Disco',
     albums: [
       {
-        title: 'Music Has the Right to Children',
-        tracks: ['Roygbiv', 'Turquoise Hexagon Sun', 'Aquarius', 'Olson'],
-        peakMonths: [0, 1, 2, 11],
-        activeYears: [2023, 2024, 2025, 2026],
-        weight: 0.6,
-      },
-    ],
-  },
-  {
-    name: 'Little Simz',
-    albums: [
-      {
-        title: 'NO THANK YOU',
-        tracks: ['Angel', 'Gorilla', 'Silhouette', 'Heart on Fire'],
-        peakMonths: [2, 3, 7, 8],
+        title: 'Pray for the Wicked',
+        tracks: ['High Hopes', 'Hey Look Ma, I Made It', 'Say Amen (Saturday Night)', "Dancing's Not a Crime", 'King of the Clouds', 'Dying in LA'],
+        peakMonths: [1, 2, 3, 4, 5],
         activeYears: [2023, 2024, 2025, 2026],
         weight: 0.64,
       },
-    ],
-  },
-  {
-    name: 'Nils Frahm',
-    albums: [
       {
-        title: 'All Melody',
-        tracks: ['Sunson', 'A Place', 'My Friend the Forest', 'Momentum'],
-        peakMonths: [0, 1, 10, 11],
-        activeYears: [2023, 2024, 2025, 2026],
-        weight: 0.58,
+        title: "A Fever You Can't Sweat Out",
+        tracks: ['I Write Sins Not Tragedies', 'I Constantly Thank God for Esteban', "But It's Better If You Do", 'Nails for Breakfast, Tacks for Snacks', 'Camisado'],
+        peakMonths: [1, 2, 4, 5, 6],
+        activeYears: [2025, 2026],
+        weight: 0.48,
       },
     ],
   },
   {
-    name: 'Japanese Breakfast',
+    name: 'Linkin Park',
     albums: [
       {
-        title: 'Jubilee',
-        tracks: ['Paprika', 'Be Sweet', 'Kokomo, IN', 'Slide Tackle'],
-        peakMonths: [4, 5, 6, 7],
+        title: 'From Zero',
+        tracks: ['The Emptiness Machine', 'Good Things Go', 'Over Each Other', 'Heavy Is the Crown', 'Up From the Bottom', 'Stained'],
+        peakMonths: [0, 1, 4, 7, 8],
+        activeYears: [2024, 2025, 2026],
+        weight: 0.88,
+      },
+      {
+        title: 'Minutes to Midnight',
+        tracks: ['Leave Out All The Rest', 'Shadow of the Day', "What I've Done", 'Bleed It Out', 'The Little Things Give You Away'],
+        peakMonths: [0, 4, 5, 7, 8],
         activeYears: [2023, 2024, 2025, 2026],
-        weight: 0.54,
+        weight: 0.56,
       },
     ],
   },
   {
-    name: 'Miles Davis',
+    name: 'Dua Lipa',
     albums: [
       {
-        title: 'In a Silent Way',
-        tracks: ['Shhh/Peaceful', 'In a Silent Way/It’s About That Time'],
-        peakMonths: [1, 8, 9, 11],
+        title: 'Radical Optimism',
+        tracks: ['Happy For You', 'These Walls', 'Falling Forever', 'Training Season', 'Houdini', 'Illusion', 'Maria'],
+        peakMonths: [1, 2, 3, 4, 9],
+        activeYears: [2024, 2025, 2026],
+        weight: 0.78,
+      },
+    ],
+  },
+  {
+    name: 'Dean Lewis',
+    albums: [
+      {
+        title: 'The Epilogue',
+        tracks: ['All Your Lies', 'Empire', 'I Still Do', 'All I Ever Wanted', 'Memories', 'Truth'],
+        peakMonths: [0, 1, 2, 7, 11],
+        activeYears: [2024, 2025, 2026],
+        weight: 0.68,
+      },
+      {
+        title: 'The Hardest Love',
+        tracks: ['Looks Like Me', 'Hurtless', 'How Do I Say Goodbye', 'All For You', 'Small Disasters'],
+        peakMonths: [0, 1, 3, 5, 10],
         activeYears: [2023, 2024, 2025, 2026],
         weight: 0.52,
       },
     ],
   },
   {
-    name: 'Mount Kimbie',
+    name: 'Ed Sheeran',
     albums: [
       {
-        title: 'The Sunset Violent',
-        tracks: ['Dumb Guitar', 'Shipwreck', 'Fishbrain', 'Empty And Silent'],
-        peakMonths: [3, 4, 5, 8],
+        title: '=',
+        tracks: ['Shivers', 'Bad Habits', 'Visiting Hours', '2step', 'Overpass Graffiti', 'First Times'],
+        peakMonths: [0, 1, 3, 10, 11],
+        activeYears: [2023, 2024, 2025],
+        weight: 0.64,
+      },
+    ],
+  },
+  {
+    name: 'Alex Warren',
+    albums: [
+      {
+        title: "You'll Be Alright, Kid (Chapter 1)",
+        tracks: ['Troubled Waters', 'Ordinary', 'Burning Down', 'Before You Leave Me', 'Save You a Seat', 'Carry You Home'],
+        peakMonths: [2, 4, 5, 9, 10],
         activeYears: [2024, 2025, 2026],
+        weight: 0.62,
+      },
+    ],
+  },
+  {
+    name: 'Nothing But Thieves',
+    albums: [
+      {
+        title: 'Broken Machine (Deluxe)',
+        tracks: ['Sorry', 'Amsterdam', 'Particles', 'Particles - Piano Version', 'Reset Me', 'I Was Just a Kid'],
+        peakMonths: [0, 4, 5, 7, 8],
+        activeYears: [2023, 2024, 2025, 2026],
+        weight: 0.58,
+      },
+      {
+        title: 'Stray Dogs',
+        tracks: ['#5', 'I Needed You Then, I Need You Now', 'Stray Dogs', "If You Don't Have Someone to Love"],
+        peakMonths: [6, 8, 9, 10, 11],
+        activeYears: [2026],
+        weight: 0.54,
+      },
+    ],
+  },
+  {
+    name: 'Tate McRae',
+    albums: [
+      {
+        title: 'So Close To What',
+        tracks: ['Siren sounds (bonus)', 'Revolving door', 'Sports car', 'Nostalgia', '2 hands', 'Dear god'],
+        peakMonths: [1, 2, 3, 4, 9],
+        activeYears: [2025, 2026],
         weight: 0.56,
+      },
+    ],
+  },
+  {
+    name: 'Dermot Kennedy',
+    albums: [
+      {
+        title: 'Sonder',
+        tracks: ["Don't Forget Me", 'Kiss Me', 'One Life', 'Blossom', 'Better Days', 'Something to Someone'],
+        peakMonths: [0, 1, 2, 5, 9],
+        activeYears: [2023, 2024, 2025, 2026],
+        weight: 0.54,
       },
     ],
   },
