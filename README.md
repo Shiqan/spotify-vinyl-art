@@ -14,7 +14,7 @@ Built around a concentric record metaphor: inner etched grooves trace the Top 5 
 - **Flexible Timelines & Adaptive Resolution** — Defaults to your latest active year (`HOW <YEAR> SOUNDED`), switches to a rolling `Last 12M` window (`THE LAST 12 MONTHS`), or spans `All Years` (`THE YEARS IN SOUND`) with automatic angular resolution (`weekly` → `bi-weekly` → `monthly`).
 - **Printed Legends & Custom Titles** — Toggle between `Minimal`, `Colophon` (Top-5 archival ink key), and `Annotated` (ring callouts, 4 listening-fingerprint gauges, and a macro volume sparkline), plus an editable custom poster title.
 - **Interactive Exhibition Studio** — Inspect any ring, groove, or day via pointer hover, touch tap, or keyboard navigation (`Enter` / Arrow keys / `Escape`), click any Top-5 ink in the ledger to isolate it on the disc, run the `Play Timeline` radial sweep, or press `[` to collapse the press ledger into a centered gallery view.
-- **Generic Platform Adapter Architecture** — A pure, Worker-safe `MusicHistoryAdapter` contract (`utils/adapters/types.ts`) separates raw export parsing from radial aggregation and rendering, making it straightforward to add Apple Music, YouTube/Google Music, or Last.fm.
+- **Generic Platform Adapter Architecture** — A pure, Worker-safe `MusicHistoryAdapter` contract (`app/utils/adapters/types.ts`) separates raw export parsing from radial aggregation and rendering, making it straightforward to add Apple Music, YouTube/Google Music, or Last.fm.
 
 ## Getting Your Spotify Data
 
@@ -24,7 +24,7 @@ Built around a concentric record metaphor: inner etched grooves trace the Top 5 
 
 ## Local Development
 
-Built with Nuxt 3, Vue 3, TypeScript, Canvas + SVG, and `fflate` (configured for Cloudflare Workers static/module deployment).
+Built with Nuxt 4, Vue 3, TypeScript, Canvas + SVG, and `fflate` (configured for Cloudflare Workers static/module deployment).
 
 ```bash
 pnpm install
