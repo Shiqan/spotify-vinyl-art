@@ -1728,14 +1728,22 @@ function onReplaceChange(e: Event): void {
 
   .studio-shell.is-menu-collapsed .poster-exhibition {
     padding-top: max(14px, env(safe-area-inset-top));
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
   }
 
   .collapsed-floating-bar {
     position: static;
+    order: 2;
     width: 100%;
     max-width: 540px;
     justify-content: space-between;
-    margin-bottom: 12px;
+    margin-top: 14px;
+    margin-bottom: 0;
+  }
+
+  .floating-bar-enter-from,
+  .floating-bar-leave-to {
+    transform: translateY(6px);
   }
 
   .collapse-icon-desktop {
