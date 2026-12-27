@@ -48,6 +48,8 @@ const emit = defineEmits<{
 
 const isMenuCollapsed = ref(false)
 const isExporting = ref(false)
+const exportProgressPercent = ref(0)
+const exportProgressMessage = ref('')
 const isExportingSvg = ref(false)
 const exportError = ref('')
 const exportSuccess = ref('')
@@ -56,6 +58,7 @@ const hoveredRankIdx = ref<number | null>(null)
 const pinnedRankIdx = ref<number | null>(null)
 let clearConfirmTimerId: number | null = null
 let exportSuccessTimerId: number | null = null
+let activeExportAbortController: AbortController | null = null
 
 const {
   isDraggingOver,
@@ -232,6 +235,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   cancelClearConfirm()
+  activeExportAbortController?.abort()
+  activeExportAbortController = null
   if (exportSuccessTimerId !== null) {
     window.clearTimeout(exportSuccessTimerId)
     exportSuccessTimerId = null
@@ -246,9 +251,17 @@ function formatDuration(minutes: number): string {
   return `${minutes.toLocaleString('en-US')} min`
 }
 
+function cancelPngExport(): void {
+  activeExportAbortController?.abort()
+}
+
 async function handleDownloadPng(): Promise<void> {
   if (isExporting.value) return
+  const controller = new AbortController()
+  activeExportAbortController = controller
   isExporting.value = true
+  exportProgressPercent.value = 4
+  exportProgressMessage.value = 'Starting PNG export…'
   exportError.value = ''
   exportSuccess.value = ''
   try {
@@ -257,14 +270,31 @@ async function handleDownloadPng(): Promise<void> {
       props.legendMode,
       props.selectedFormat,
       activeCenterStyle.value,
+      {
+        signal: controller.signal,
+        onProgress: ({ percent, message }) => {
+          if (activeExportAbortController !== controller) return
+          exportProgressPercent.value = percent
+          exportProgressMessage.value = message
+        },
+      },
     )
     const quality = props.selectedFormat === 'wallpaper-9-16' ? '4K' : '300-DPI'
     showExportSuccess(`Saved ${quality} PNG`)
   } catch (err) {
-    exportError.value =
-      err instanceof Error ? err.message : 'Could not render high-resolution PNG.'
+    if (err instanceof Error && err.name === 'AbortError') {
+      exportError.value = 'PNG export cancelled.'
+    } else {
+      exportError.value =
+        err instanceof Error ? err.message : 'Could not render high-resolution PNG.'
+    }
   } finally {
+    if (activeExportAbortController === controller) {
+      activeExportAbortController = null
+    }
     isExporting.value = false
+    exportProgressPercent.value = 0
+    exportProgressMessage.value = ''
   }
 }
 
@@ -398,9 +428,55 @@ function onReplaceChange(e: Event): void {
             </div>
           </div>
 
-          <p class="ledger-source tabular-nums" :title="archive.sourceLabel">
-            {{ archive.sourceLabel }}
-          </p>
+          <div class="ledger-source-row">
+            <p class="ledger-source tabular-nums" :title="archive.sourceLabel">
+              {{ archive.sourceLabel }}
+            </p>
+            <div class="ledger-source-actions">
+              <template v-if="isConfirmingClear">
+                <button
+                  type="button"
+                  class="text-action-btn confirm-danger-btn"
+                  :disabled="isParsing"
+                  @click="handleClearDataClick"
+                >
+                  Confirm?
+                </button>
+                <button
+                  type="button"
+                  class="text-action-btn"
+                  :disabled="isParsing"
+                  @click="cancelClearConfirm"
+                >
+                  Cancel
+                </button>
+              </template>
+              <button
+                v-else
+                type="button"
+                class="text-action-btn danger-subtle clear-data-btn"
+                :disabled="isParsing"
+                @click="handleClearDataClick"
+              >
+                <svg
+                  class="clear-data-icon"
+                  width="11"
+                  height="11"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5"
+                    stroke="currentColor"
+                    stroke-width="1.25"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                <span>{{ archive.isDemo ? 'Exit demo' : 'Clear data' }}</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <section class="ledger-section" aria-labelledby="scope-heading">
@@ -686,6 +762,39 @@ function onReplaceChange(e: Event): void {
           </p>
 
           <Transition name="studio-feedback">
+            <div v-if="isExporting" class="export-progress-box" aria-live="polite">
+              <div class="export-progress-header">
+                <span class="export-progress-label">
+                  {{ exportProgressMessage || 'Pressing PNG…' }}
+                </span>
+                <span class="export-progress-meta tabular-nums">
+                  {{ Math.round(exportProgressPercent) }}%
+                </span>
+              </div>
+              <div
+                class="export-progress-track"
+                role="progressbar"
+                :aria-valuenow="Math.round(exportProgressPercent)"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-label="PNG export progress"
+              >
+                <div
+                  class="export-progress-fill"
+                  :style="{ width: `${Math.max(4, Math.min(100, exportProgressPercent))}%` }"
+                />
+              </div>
+              <button
+                type="button"
+                class="export-cancel-btn"
+                @click="cancelPngExport"
+              >
+                Cancel export
+              </button>
+            </div>
+          </Transition>
+
+          <Transition name="studio-feedback">
             <p v-if="exportSuccess" class="export-success" aria-live="polite">
               {{ exportSuccess }}
             </p>
@@ -743,34 +852,6 @@ function onReplaceChange(e: Event): void {
               @click="triggerReplaceUpload"
             >
               {{ isDraggingOver ? 'Drop archive to load' : 'Upload new archive' }}
-            </button>
-            <span class="action-dot" aria-hidden="true">·</span>
-            <template v-if="isConfirmingClear">
-              <button
-                type="button"
-                class="text-action-btn confirm-danger-btn"
-                :disabled="isParsing"
-                @click="handleClearDataClick"
-              >
-                Confirm clear?
-              </button>
-              <button
-                type="button"
-                class="text-action-btn"
-                :disabled="isParsing"
-                @click="cancelClearConfirm"
-              >
-                Cancel
-              </button>
-            </template>
-            <button
-              v-else
-              type="button"
-              class="text-action-btn danger-subtle"
-              :disabled="isParsing"
-              @click="handleClearDataClick"
-            >
-              {{ archive.isDemo ? 'Exit demo' : 'Clear data' }}
             </button>
           </div>
         </div>
@@ -1029,13 +1110,39 @@ function onReplaceChange(e: Event): void {
   background-color: var(--bg-paper-elevated);
 }
 
+.ledger-source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .ledger-source {
   margin: 0;
+  min-width: 0;
+  flex: 1;
   font-size: 0.8125rem;
   color: var(--ink-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ledger-source-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.clear-data-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.clear-data-icon {
+  flex-shrink: 0;
 }
 
 .ledger-section {
@@ -1402,6 +1509,66 @@ function onReplaceChange(e: Event): void {
   text-align: center;
   font-size: 0.75rem;
   color: var(--ink-muted);
+}
+
+.export-progress-box {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.export-progress-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.export-progress-label {
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-progress-meta {
+  flex-shrink: 0;
+}
+
+.export-progress-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--border-hairline);
+  overflow: hidden;
+}
+
+.export-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--accent-terracotta);
+  transition: width 0.24s var(--ease-out-expo);
+}
+
+.export-cancel-btn {
+  align-self: center;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--border-control);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.export-cancel-btn:hover {
+  color: var(--accent-terracotta);
+  text-decoration-color: var(--accent-terracotta);
 }
 
 .export-success {
