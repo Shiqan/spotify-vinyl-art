@@ -35,6 +35,8 @@ const transitionName = computed(() =>
   isHydratingArchive.value ? 'instant-swap' : 'sheet-fade',
 )
 
+const isStudioView = computed(() => Boolean(activeArchive.value && posterData.value))
+
 onMounted(() => {
   initThemeClient()
   hydrateFromIndexedDB()
@@ -43,6 +45,10 @@ onMounted(() => {
 
 <template>
   <div class="app-root">
+    <div class="global-theme-slot" :class="{ 'is-studio': isStudioView }">
+      <ThemeToggleButton floating />
+    </div>
+
     <Transition :name="transitionName" mode="out-in">
       <PosterStudioView
         v-if="activeArchive && posterData"
@@ -130,6 +136,26 @@ onMounted(() => {
   min-height: 100dvh;
   background-color: var(--bg-paper);
   transition: background-color 0.22s var(--ease-out-expo);
+}
+
+.global-theme-slot {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 40;
+}
+
+@media (max-width: 960px) {
+  .global-theme-slot.is-studio {
+    display: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .global-theme-slot {
+    top: max(16px, env(safe-area-inset-top));
+    right: max(18px, env(safe-area-inset-right));
+  }
 }
 
 .hydrating-shell {

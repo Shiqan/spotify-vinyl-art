@@ -65,10 +65,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
     @dragleave.prevent="onDragLeave"
     @drop.prevent="onDrop"
   >
-    <div class="landing-theme-slot">
-      <ThemeToggleButton floating />
-    </div>
-
     <section class="editorial-column">
       <div class="editorial-inner">
         <h1 class="hero-heading">How Your Years Sounded</h1>
@@ -301,13 +297,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
   background-color: var(--bg-paper);
   overflow: hidden;
   transition: background-color 0.22s var(--ease-out-expo);
-}
-
-.landing-theme-slot {
-  position: absolute;
-  top: 24px;
-  right: 24px;
-  z-index: 12;
 }
 
 .editorial-column {
@@ -639,11 +628,6 @@ function onDropzonePointerLeave(e: PointerEvent): void {
 }
 
 @media (max-width: 899px) {
-  .landing-theme-slot {
-    top: max(16px, env(safe-area-inset-top));
-    right: max(18px, env(safe-area-inset-right));
-  }
-
   .landing-shell {
     grid-template-columns: 1fr;
     grid-template-rows: auto auto;
@@ -652,7 +636,7 @@ function onDropzonePointerLeave(e: PointerEvent): void {
 
   .editorial-column {
     justify-content: center;
-    padding: calc(max(16px, env(safe-area-inset-top)) + 44px) 24px 28px;
+    padding: max(24px, env(safe-area-inset-top)) 24px 28px;
   }
 
   .preview-column {
@@ -664,7 +648,7 @@ function onDropzonePointerLeave(e: PointerEvent): void {
 
 @media (max-width: 640px) {
   .editorial-column {
-    padding: calc(max(16px, env(safe-area-inset-top)) + 42px) 20px 24px;
+    padding: max(20px, env(safe-area-inset-top)) 20px 24px;
   }
 
   .hero-lead {

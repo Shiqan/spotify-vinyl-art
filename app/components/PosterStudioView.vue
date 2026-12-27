@@ -362,7 +362,7 @@ function onReplaceChange(e: Event): void {
           <div class="ledger-title-row">
             <h1 class="ledger-title">How Your Years Sounded</h1>
             <div class="ledger-header-controls">
-              <ThemeToggleButton />
+              <ThemeToggleButton class="mobile-studio-theme-btn" />
               <button
                 ref="collapseBtnRef"
                 type="button"
@@ -925,7 +925,7 @@ function onReplaceChange(e: Event): void {
             <span>Options</span>
           </button>
 
-          <ThemeToggleButton floating />
+          <ThemeToggleButton floating class="mobile-studio-theme-btn" />
         </div>
       </Transition>
 
@@ -1024,6 +1024,10 @@ function onReplaceChange(e: Event): void {
   gap: 6px;
   flex-shrink: 0;
   padding-top: 2px;
+}
+
+.mobile-studio-theme-btn {
+  display: none;
 }
 
 .ledger-title {
@@ -1739,6 +1743,10 @@ function onReplaceChange(e: Event): void {
     justify-content: space-between;
     margin-top: 14px;
     margin-bottom: 0;
+  }
+
+  .mobile-studio-theme-btn {
+    display: inline-flex;
   }
 
   .floating-bar-enter-from,
