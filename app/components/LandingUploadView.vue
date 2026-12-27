@@ -351,6 +351,13 @@ function onDropzonePointerLeave(e: PointerEvent): void {
     transform 0.24s var(--ease-out-expo);
 }
 
+.drop-zone:active:not(.is-parsing) {
+  border-style: solid;
+  border-color: var(--accent-terracotta);
+  background-color: var(--dropzone-drag-tint);
+  transform: scale(0.992);
+}
+
 .drop-zone.is-dragover {
   border-style: solid;
   border-color: var(--accent-terracotta);
@@ -501,11 +508,16 @@ function onDropzonePointerLeave(e: PointerEvent): void {
   background-color: var(--surface-hover-subtle);
 }
 
-.feedback-reveal-enter-active,
-.feedback-reveal-leave-active {
+.feedback-reveal-enter-active {
   transition:
     opacity 0.24s var(--ease-out-expo),
     transform 0.24s var(--ease-out-expo);
+}
+
+.feedback-reveal-leave-active {
+  transition:
+    opacity 0.14s var(--ease-out-expo),
+    transform 0.14s var(--ease-out-expo);
 }
 
 .feedback-reveal-enter-from,
@@ -584,13 +596,16 @@ function onDropzonePointerLeave(e: PointerEvent): void {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 0.34s var(--ease-out-expo),
-    opacity 0.26s var(--ease-out-expo);
+    grid-template-rows 0.22s var(--ease-out-expo),
+    opacity 0.16s var(--ease-out-expo);
 }
 
 .archive-guide-drawer.is-open {
   grid-template-rows: 1fr;
   opacity: 1;
+  transition:
+    grid-template-rows 0.34s var(--ease-out-expo),
+    opacity 0.24s var(--ease-out-expo);
 }
 
 .archive-guide-drawer-inner {
@@ -600,15 +615,10 @@ function onDropzonePointerLeave(e: PointerEvent): void {
 
 .archive-guide-steps {
   margin: 0;
-  padding: 0 0 0 20px;
+  padding: 10px 0 0 20px;
   font-size: 0.84375rem;
   line-height: 1.55;
   color: var(--ink-muted);
-  transition: padding-top 0.34s var(--ease-out-expo);
-}
-
-.archive-guide-drawer.is-open .archive-guide-steps {
-  padding-top: 10px;
 }
 
 .archive-guide-steps li + li {
@@ -639,16 +649,25 @@ function onDropzonePointerLeave(e: PointerEvent): void {
     padding: max(24px, env(safe-area-inset-top)) 24px 28px;
   }
 
+  .hero-heading {
+    padding-right: 56px;
+  }
+
   .preview-column {
     height: 290px;
     align-items: flex-start;
     border-top: 1px solid var(--border-hairline);
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }
 
 @media (max-width: 640px) {
   .editorial-column {
     padding: max(20px, env(safe-area-inset-top)) 20px 24px;
+  }
+
+  .hero-heading {
+    padding-right: 58px;
   }
 
   .hero-lead {

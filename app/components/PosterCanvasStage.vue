@@ -1211,6 +1211,12 @@ onBeforeUnmount(() => {
 }
 
 .poster-svg-center-printed {
+  transition: opacity 0.2s var(--ease-out-expo);
+}
+
+.poster-svg-center-live,
+.poster-svg-highlight,
+.poster-svg-cross-highlight {
   transition: opacity 0.18s var(--ease-out-expo);
 }
 
@@ -1316,10 +1322,9 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-loupe);
   pointer-events: none;
   color: var(--ink-primary);
-  will-change: transform, left, top;
   transition:
     transform 0.12s var(--ease-out-expo),
-    opacity 0.14s var(--ease-out-expo),
+    opacity 0.16s var(--ease-out-expo),
     background-color 0.22s var(--ease-out-expo),
     border-color 0.22s var(--ease-out-expo);
 }
@@ -1413,9 +1418,16 @@ onBeforeUnmount(() => {
   font-style: italic;
 }
 
-.loupe-fade-enter-active,
+.loupe-fade-enter-active {
+  transition:
+    opacity 0.22s var(--ease-out-expo),
+    transform 0.24s var(--ease-out-expo);
+}
+
 .loupe-fade-leave-active {
-  transition: opacity 0.14s var(--ease-out-expo);
+  transition:
+    opacity 0.14s var(--ease-out-expo),
+    transform 0.16s var(--ease-out-expo);
 }
 
 .loupe-fade-enter-from,
@@ -1424,17 +1436,27 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
-  .poster-loupe-card {
-    position: relative;
-    left: auto !important;
-    right: auto !important;
-    bottom: auto !important;
+  .poster-loupe-card,
+  .poster-loupe-card.is-touch-docked {
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left)) !important;
+    right: max(12px, env(safe-area-inset-right)) !important;
+    bottom: max(12px, env(safe-area-inset-bottom)) !important;
     top: auto !important;
-    width: 100%;
-    margin-top: 10px;
-    padding: 12px 14px;
+    z-index: 45;
+    width: auto;
+    max-height: 46dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-top: 0;
+    padding: 13px 15px 14px;
     transform: none !important;
     pointer-events: auto;
+  }
+
+  .loupe-fade-enter-from,
+  .loupe-fade-leave-to {
+    transform: translateY(10px) !important;
   }
 
   .loupe-close-btn {

@@ -338,8 +338,9 @@ onBeforeUnmount(() => {
   left: 0;
   z-index: 30;
   min-width: 112px;
-  max-height: 224px;
+  max-height: min(224px, 45dvh);
   overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -347,6 +348,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-control);
   border-radius: 8px;
   box-shadow: var(--shadow-loupe);
+  transform-origin: top left;
 }
 
 .year-dropdown-option {
@@ -389,26 +391,32 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-.year-menu-enter-active,
+.year-menu-enter-active {
+  transition:
+    opacity 0.18s var(--ease-out-expo),
+    transform 0.2s var(--ease-out-expo);
+}
+
 .year-menu-leave-active {
   transition:
-    opacity 0.16s var(--ease-out-expo),
-    transform 0.16s var(--ease-out-expo);
+    opacity 0.12s var(--ease-out-expo),
+    transform 0.12s var(--ease-out-expo);
 }
 
 .year-menu-enter-from,
 .year-menu-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
+  transform: translateY(-4px) scale(0.985);
 }
 
 @media (max-width: 640px) {
   .year-dropdown-trigger {
     min-height: 44px;
+    min-width: 92px;
   }
 
   .year-dropdown-option {
-    min-height: 40px;
+    min-height: 44px;
     padding: 8px 10px;
   }
 }

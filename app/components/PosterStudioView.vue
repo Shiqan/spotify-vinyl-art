@@ -479,6 +479,38 @@ function onReplaceChange(e: Event): void {
           </div>
         </div>
 
+        <div class="mobile-warning-note" role="note">
+          <svg
+            class="mobile-warning-icon"
+            width="15"
+            height="15"
+            viewBox="0 0 16 16"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <path
+              d="M8 2.25L14.25 13H1.75L8 2.25Z"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linejoin="round"
+            />
+            <line
+              x1="8"
+              y1="6.25"
+              x2="8"
+              y2="9.35"
+              stroke="currentColor"
+              stroke-width="1.25"
+              stroke-linecap="round"
+            />
+            <circle cx="8" cy="11.25" r="0.7" fill="currentColor" />
+          </svg>
+          <p class="mobile-warning-text">
+            <strong>Best on desktop.</strong> This studio isn&rsquo;t designed for mobile screens&mdash;fine controls, inspection, and high-res exports may feel cramped or slow here.
+          </p>
+        </div>
+
         <section class="ledger-section" aria-labelledby="scope-heading">
           <h2 id="scope-heading" class="ledger-label">Pressing period</h2>
           <div class="year-pills" role="group" aria-labelledby="scope-heading">
@@ -665,7 +697,9 @@ function onReplaceChange(e: Event): void {
               Show all
             </button>
             <span v-else class="ledger-meta tabular-nums">
-              Click to isolate · {{ posterData.totalPlays.toLocaleString('en-US') }} plays
+              <span class="hint-desktop">Click to isolate</span>
+              <span class="hint-touch">Tap to isolate</span>
+              · {{ posterData.totalPlays.toLocaleString('en-US') }} plays
             </span>
           </div>
 
@@ -941,7 +975,8 @@ function onReplaceChange(e: Event): void {
           :highlighted-rank-idx="highlightedRankIdx"
         />
         <p class="inspection-hint">
-          Hover or tap any ring or groove on the record to inspect its meaning
+          <span class="hint-desktop">Hover or tap any ring or groove on the record to inspect its meaning</span>
+          <span class="hint-touch">Tap any ring or groove on the record to inspect its meaning</span>
         </p>
       </div>
     </main>
@@ -996,13 +1031,16 @@ function onReplaceChange(e: Event): void {
   opacity: 1;
   transform: translateX(0);
   transition:
-    opacity 0.26s var(--ease-out-expo),
+    opacity 0.28s var(--ease-out-expo),
     transform 0.36s var(--ease-out-expo);
 }
 
 .studio-shell.is-menu-collapsed .press-ledger-inner {
   opacity: 0;
-  transform: translateX(-24px);
+  transform: translateX(-20px);
+  transition:
+    opacity 0.16s var(--ease-out-expo),
+    transform 0.24s var(--ease-out-expo);
 }
 
 .ledger-header {
@@ -1079,11 +1117,16 @@ function onReplaceChange(e: Event): void {
   gap: 8px;
 }
 
-.floating-bar-enter-active,
-.floating-bar-leave-active {
+.floating-bar-enter-active {
   transition:
     opacity 0.26s var(--ease-out-expo),
-    transform 0.26s var(--ease-out-expo);
+    transform 0.28s var(--ease-out-expo);
+}
+
+.floating-bar-leave-active {
+  transition:
+    opacity 0.14s var(--ease-out-expo),
+    transform 0.16s var(--ease-out-expo);
 }
 
 .floating-bar-enter-from,
@@ -1115,6 +1158,15 @@ function onReplaceChange(e: Event): void {
   background-color: var(--bg-paper-elevated);
 }
 
+.expand-menu-pill:active,
+.collapse-menu-btn:active,
+.pill-button:active,
+.segment-btn:active,
+.export-btn:active:not(:disabled),
+.export-svg-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
 .ledger-source-row {
   display: flex;
   align-items: center;
@@ -1138,6 +1190,40 @@ function onReplaceChange(e: Event): void {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.mobile-warning-note {
+  display: none;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background-color: var(--bg-paper-elevated);
+  color: var(--ink-muted);
+}
+
+.mobile-warning-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent-terracotta);
+}
+
+.mobile-warning-text {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.mobile-warning-text strong {
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.hint-touch {
+  display: none;
 }
 
 .clear-data-btn {
@@ -1317,8 +1403,10 @@ function onReplaceChange(e: Event): void {
 
 .ink-key-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
+  gap: 4px 10px;
   margin-bottom: 12px;
 }
 
@@ -1632,11 +1720,16 @@ function onReplaceChange(e: Event): void {
   background-color: var(--surface-hover-subtle);
 }
 
-.studio-feedback-enter-active,
-.studio-feedback-leave-active {
+.studio-feedback-enter-active {
   transition:
     opacity 0.22s var(--ease-out-expo),
     transform 0.22s var(--ease-out-expo);
+}
+
+.studio-feedback-leave-active {
+  transition:
+    opacity 0.14s var(--ease-out-expo),
+    transform 0.14s var(--ease-out-expo);
 }
 
 .studio-feedback-enter-from,
@@ -1745,6 +1838,18 @@ function onReplaceChange(e: Event): void {
     margin-bottom: 0;
   }
 
+  .mobile-warning-note {
+    display: flex;
+  }
+
+  .hint-desktop {
+    display: none;
+  }
+
+  .hint-touch {
+    display: inline;
+  }
+
   .mobile-studio-theme-btn {
     display: inline-flex;
   }
@@ -1775,8 +1880,8 @@ function onReplaceChange(e: Event): void {
     border-right: 0;
     border-top: 1px solid var(--border-hairline);
     transition:
-      grid-template-rows 0.36s var(--ease-out-expo),
-      border-color 0.3s var(--ease-out-expo),
+      grid-template-rows 0.34s var(--ease-out-expo),
+      border-color 0.26s var(--ease-out-expo),
       background-color 0.22s var(--ease-out-expo);
   }
 
@@ -1788,6 +1893,10 @@ function onReplaceChange(e: Event): void {
   .studio-shell.is-menu-collapsed .press-ledger {
     grid-template-rows: 0fr;
     border-top-color: transparent;
+    transition:
+      grid-template-rows 0.24s var(--ease-out-expo),
+      border-color 0.16s var(--ease-out-expo),
+      background-color 0.22s var(--ease-out-expo);
   }
 
   .press-ledger-inner {
@@ -1798,19 +1907,29 @@ function onReplaceChange(e: Event): void {
     padding: 22px 20px max(32px, env(safe-area-inset-bottom));
     transform: translateY(0);
     transition:
-      padding 0.36s var(--ease-out-expo),
       opacity 0.26s var(--ease-out-expo),
-      transform 0.36s var(--ease-out-expo);
+      transform 0.32s var(--ease-out-expo);
   }
 
   .studio-shell.is-menu-collapsed .press-ledger-inner {
-    padding-top: 0;
-    padding-bottom: 0;
-    transform: translateY(-8px);
+    opacity: 0;
+    transform: translateY(-6px);
+    transition:
+      opacity 0.14s var(--ease-out-expo),
+      transform 0.2s var(--ease-out-expo);
   }
 }
 
 @media (max-width: 640px) {
+  .ledger-source-row {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+
+  .ledger-source {
+    flex: 1 1 160px;
+  }
+
   .collapse-menu-btn {
     width: 44px;
     height: 44px;
@@ -1866,10 +1985,35 @@ function onReplaceChange(e: Event): void {
   }
 }
 
+@media (hover: none) {
+  .hint-desktop {
+    display: none;
+  }
+
+  .hint-touch {
+    display: inline;
+  }
+}
+
 @media (max-width: 380px) {
+  .press-ledger-inner {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
   .segmented-toggle-3 .segment-btn {
+    min-width: 0;
     font-size: 0.78125rem;
-    padding: 6px;
+    padding: 6px 4px;
+  }
+
+  .export-btn {
+    font-size: 0.8125rem;
+    padding: 11px 10px;
+  }
+
+  .export-svg-btn {
+    padding: 0 12px;
   }
 }
 </style>
