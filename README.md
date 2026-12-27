@@ -4,17 +4,19 @@ Turn your Spotify streaming history into a 300-DPI, vinyl-inspired archival prin
 
 Built around a concentric record metaphor: inner etched grooves trace the Top 5 artists, albums, or tracks you kept in heavy rotation, a radial peak barcode and dominant crown mark daily intensity and era shifts, a stippled grain band reflects long-tail discovery, and seven outer dot-matrix rings act as a radial `Mon–Sun` contribution calendar framed by month and year perimeter ticks.
 
-![Spotify Vinyl Art studio view showing an example 2026 poster](docs/studio-example.png)
+![Spotify Vinyl Art studio view showing an example 2026 poster split diagonally between light and dark themes](docs/studio-example.png)
 
 ## Features
 
-- **100% Client-Side & Private** — Drop your full Spotify export `.zip`, Extended History `Streaming_History_Audio_*.json`, Account Data `StreamingHistory_music_*.json`, or legacy `endsong_*.json`. Parsing runs in a browser Web Worker, fonts are self-hosted, and normalized archives are cached locally in `IndexedDB`. Nothing ever leaves your device.
-- **Archival Print & Wallpaper Exports** — Choose from three presets (`12×16″` 300-DPI Poster at `3600 × 4800 px`, `12×12″` 300-DPI Vinyl Sleeve at `3600 × 3600 px`, or `9:16` 4K Wallpaper at `2160 × 3840 px`) and export either a high-resolution **PNG** (rendered off-main-thread via `OffscreenCanvas`) or a standalone **Vector SVG** with embedded WOFF2 fonts.
-- **Cream & Obsidian Pressings** — Supports light (`#F4EFE6` archival cream) and dark (`#171513` obsidian cotton-rag) themes with an independent per-poster **Print Stock** selector (`Match UI`, `Cream`, or `Obsidian`).
-- **Flexible Timelines & Adaptive Resolution** — Defaults to your latest active year (`HOW <YEAR> SOUNDED`), switches to a rolling `Last 12M` window (`THE LAST 12 MONTHS`), or spans `All Years` (`THE YEARS IN SOUND`) with automatic angular resolution (`weekly` → `bi-weekly` → `monthly`).
-- **Printed Legends & Custom Titles** — Toggle between `Minimal`, `Colophon` (Top-5 archival ink key), and `Annotated` (ring callouts, 4 listening-fingerprint gauges, and a macro volume sparkline), plus an editable custom poster title.
-- **Interactive Exhibition Studio** — Inspect any ring, groove, or day via pointer hover, touch tap, or keyboard navigation (`Enter` / Arrow keys / `Escape`), click any Top-5 ink in the ledger to isolate it on the disc, run the `Play Timeline` radial sweep, or press `[` to collapse the press ledger into a centered gallery view.
-- **Generic Platform Adapter Architecture** — A pure, Worker-safe `MusicHistoryAdapter` contract (`app/utils/adapters/types.ts`) separates raw export parsing from radial aggregation and rendering, making it straightforward to add Apple Music, YouTube/Google Music, or Last.fm.
+- **100% Client-Side & Private** — The app reads your Spotify `.zip` or `.json` files in a browser Web Worker. It saves parsed data in `IndexedDB` on your device. No data leaves your computer.
+- **High-Resolution Exports** — Select one of three sizes: `12×16″` Poster (`3600 × 4800 px`), `12×12″` Vinyl Sleeve (`3600 × 3600 px`), or `9:16` 4K Wallpaper (`2160 × 3840 px`). Download the poster as a PNG file (rendered in a Web Worker) or a standalone SVG file with embedded fonts.
+- **Light and Dark Themes** — Switch between light mode (`#F4EFE6` cream) and dark mode (`#171513` obsidian). The poster matches the selected theme.
+- **Time Range Selection** — View one year (`HOW <YEAR> SOUNDED`) or all years (`THE YEARS IN SOUND`). The chart adjusts its spacing automatically (`weekly`, `bi-weekly`, or `monthly`).
+- **Inner Groove Options** — Group the inner rings by `Top Artists` or `Top Albums`. If album data is missing, the app uses `Top Tracks`.
+- **Center Label Styles** — Select `24h Clock` to show your listening hours around the center, or `Pressing Label` to show catalog metadata and curved text.
+- **Printed Legends and Custom Titles** — Select `Minimal`, `Colophon` (Top-5 color key), or `Annotated` (ring labels, four listening gauges, and a volume chart). You can also enter a custom poster title.
+- **Interactive View** — Move the pointer over, tap, or use the keyboard (`Enter`, Arrow keys, `Escape`) to inspect any ring or day. Select a Top-5 item in the side panel to highlight it on the disc. Press `[` to hide or show the side panel.
+- **Adapter Architecture** — A Worker-safe `MusicHistoryAdapter` interface (`app/utils/adapters/types.ts`) separates file parsing from chart rendering. This lets developers add other services such as Apple Music, YouTube Music, or Last.fm.
 
 ## Getting Your Spotify Data
 
@@ -24,18 +26,13 @@ Built around a concentric record metaphor: inner etched grooves trace the Top 5 
 
 ## Local Development
 
-Built with Nuxt 4, Vue 3, TypeScript, Canvas + SVG, and `fflate` (configured for Cloudflare Workers static/module deployment).
+This app uses Nuxt 4, Vue 3, TypeScript, Canvas, SVG, and `fflate`. It is configured to deploy to Cloudflare Workers using [`wrangler.jsonc`](./wrangler.jsonc).
 
 ```bash
-pnpm install
-pnpm dev
-```
-
-Useful scripts:
-
-```bash
-pnpm test       # Run Vitest unit & rendering tests
-pnpm typecheck  # Run nuxt typecheck (vue-tsc)
+pnpm install    # Install dependencies
+pnpm dev        # Start the development server
+pnpm test       # Run Vitest unit and rendering tests
+pnpm typecheck  # Run type checks (vue-tsc)
 pnpm build      # Build for production
 ```
 
