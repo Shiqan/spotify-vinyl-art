@@ -83,8 +83,8 @@ const acceptedExts = getAcceptedFileExtensions()
 
 const reversedYears = computed(() => [...props.archive.availableYears].reverse())
 const useCompactYearSelect = computed(() => props.archive.availableYears.length > 4)
-const selectedYearValue = computed(() =>
-  typeof props.selectedScope === 'number' ? String(props.selectedScope) : '',
+const selectedYearModel = computed<number | null>(() =>
+  typeof props.selectedScope === 'number' ? props.selectedScope : null,
 )
 
 const legendModeHint = computed(() => {
@@ -134,13 +134,8 @@ watch(
   },
 )
 
-function onYearSelectChange(e: Event): void {
-  const val = (e.target as HTMLSelectElement).value
-  if (!val) return
-  const parsed = Number.parseInt(val, 10)
-  if (!Number.isNaN(parsed)) {
-    emit('update:selectedScope', parsed)
-  }
+function onYearSelectChange(year: number): void {
+  emit('update:selectedScope', year)
 }
 
 function showExportSuccess(message: string): void {
@@ -434,19 +429,13 @@ function onReplaceChange(e: Event): void {
                 {{ year }}
               </button>
             </template>
-            <select
+            <YearSelectDropdown
               v-else
-              class="year-select tabular-nums"
-              :class="{ 'is-active': typeof selectedScope === 'number' }"
-              :value="selectedYearValue"
-              aria-label="Select a specific year"
-              @change="onYearSelectChange"
-            >
-              <option value="" disabled>Year…</option>
-              <option v-for="year in reversedYears" :key="year" :value="String(year)">
-                {{ year }}
-              </option>
-            </select>
+              :years="reversedYears"
+              :model-value="selectedYearModel"
+              placeholder="Year"
+              @update:model-value="onYearSelectChange"
+            />
           </div>
         </section>
 
@@ -1089,38 +1078,12 @@ function onReplaceChange(e: Event): void {
     border-color 0.18s var(--ease-out-expo);
 }
 
-.pill-button:hover {
+.pill-button:not(.is-active):hover {
   color: var(--ink-primary);
   border-color: var(--ink-muted);
 }
 
 .pill-button.is-active {
-  background-color: var(--ink-primary);
-  border-color: var(--ink-primary);
-  color: var(--bg-paper);
-}
-
-.year-select {
-  min-height: 32px;
-  padding: 5px 10px;
-  border: 1px solid var(--border-control);
-  border-radius: 6px;
-  background-color: var(--bg-paper);
-  font-size: 0.84375rem;
-  color: var(--ink-muted);
-  cursor: pointer;
-  transition:
-    background-color 0.18s var(--ease-out-expo),
-    color 0.18s var(--ease-out-expo),
-    border-color 0.18s var(--ease-out-expo);
-}
-
-.year-select:hover {
-  color: var(--ink-primary);
-  border-color: var(--ink-muted);
-}
-
-.year-select.is-active {
   background-color: var(--ink-primary);
   border-color: var(--ink-primary);
   color: var(--bg-paper);
@@ -1225,7 +1188,7 @@ function onReplaceChange(e: Event): void {
     color 0.18s var(--ease-out-expo);
 }
 
-.segment-btn:hover {
+.segment-btn:not(.is-active):hover {
   color: var(--ink-primary);
 }
 
@@ -1675,7 +1638,6 @@ function onReplaceChange(e: Event): void {
   }
 
   .pill-button,
-  .year-select,
   .segment-btn {
     min-height: 44px;
   }
