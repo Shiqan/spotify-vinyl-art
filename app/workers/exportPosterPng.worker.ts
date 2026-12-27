@@ -25,6 +25,7 @@ export interface ExportPngWorkerRequest {
 }
 
 export type ExportPngWorkerResponse =
+  | { type: 'progress'; percent: number; message: string }
   | { type: 'success'; blob: Blob }
   | { type: 'error'; message: string }
 
@@ -35,29 +36,53 @@ interface WorkerGlobalWithFonts {
   }
 }
 
+function postProgress(percent: number, message: string): void {
+  const res: ExportPngWorkerResponse = { type: 'progress', percent, message }
+  self.postMessage(res)
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  return new Promise<T | undefined>((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), ms)
+    promise.then(
+      (val) => {
+        clearTimeout(timer)
+        resolve(val)
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(undefined)
+      },
+    )
+  })
+}
+
 async function registerWorkerFonts(fonts: readonly WorkerFontPayload[]): Promise<void> {
   const scope = self as unknown as WorkerGlobalWithFonts
   if (!scope.fonts || typeof FontFace === 'undefined' || fonts.length === 0) return
 
-  await Promise.all(
-    fonts.map(async (f) => {
-      try {
-        const descriptors: FontFaceDescriptors = {
-          weight: f.weight,
-          style: f.style,
-          ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+  await withTimeout(
+    Promise.all(
+      fonts.map(async (f) => {
+        try {
+          const descriptors: FontFaceDescriptors = {
+            weight: f.weight,
+            style: f.style,
+            ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+          }
+          const face = new FontFace(f.family, f.buffer, descriptors)
+          const loaded = await face.load()
+          scope.fonts!.add(loaded)
+        } catch {
+          // Use fallback serif fonts if a font file fails to load.
         }
-        const face = new FontFace(f.family, f.buffer, descriptors)
-        const loaded = await face.load()
-        scope.fonts!.add(loaded)
-      } catch {
-        // Use fallback serif fonts if a font file fails to load.
-      }
-    }),
+      }),
+    ),
+    4000,
   )
 
   if (scope.fonts.ready) {
-    await scope.fonts.ready
+    await withTimeout(scope.fonts.ready, 2000)
   }
 }
 
@@ -70,9 +95,11 @@ self.onmessage = async (event: MessageEvent<ExportPngWorkerRequest>) => {
       throw new Error('OffscreenCanvas is unavailable in this worker.')
     }
 
+    postProgress(18, 'Loading archival fonts…')
     await registerWorkerFonts(msg.fonts)
 
     const spec = POSTER_FORMATS[msg.format]
+    postProgress(30, `Preparing ${spec.exportWidth}×${spec.exportHeight} canvas…`)
     const canvas = new OffscreenCanvas(spec.exportWidth, spec.exportHeight)
     const ctx = canvas.getContext('2d')
     if (!ctx) {
@@ -87,9 +114,15 @@ self.onmessage = async (event: MessageEvent<ExportPngWorkerRequest>) => {
       legendMode: msg.legendMode,
       centerStyle: msg.centerStyle ?? 'clock',
       paperGrain: true,
+      onProgress: postProgress,
     })
 
+    postProgress(88, 'Encoding high-resolution PNG…')
     const blob = await canvas.convertToBlob({ type: 'image/png' })
+    if (!blob || blob.size === 0) {
+      throw new Error('Encoded PNG was empty.')
+    }
+    postProgress(98, 'Starting download…')
     const res: ExportPngWorkerResponse = { type: 'success', blob }
     self.postMessage(res)
   } catch (err) {

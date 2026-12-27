@@ -59,7 +59,22 @@ export interface RenderPosterOptions {
   includeTypographyAndTicks?: boolean
   /** Highlight one Top-5 rank (0 to 4) on screen. Do not set this value during export. */
   highlightedRankIdx?: number | null
+  /** Optional progress callback for high-resolution exports. */
+  onProgress?: (percent: number, message: string) => void
 }
+
+export interface ExportPngProgress {
+  percent: number
+  message: string
+}
+
+export interface ExportHighResPngOptions {
+  onProgress?: (progress: ExportPngProgress) => void
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
+export const DEFAULT_PNG_EXPORT_TIMEOUT_MS = 25_000
 
 export const PRINT_EXPORT_WIDTH = 3600
 export const PRINT_EXPORT_HEIGHT = 4800
@@ -181,6 +196,7 @@ export function renderVinylArtwork(
   ctx.clearRect(0, 0, width, height)
 
   if (options.mode === 'poster') {
+    options.onProgress?.(38, 'Texturing archival paper…')
     drawPaperBackground(
       ctx,
       palette,
@@ -191,6 +207,7 @@ export function renderVinylArtwork(
     )
   }
 
+  options.onProgress?.(48, 'Etching vinyl grooves…')
   drawSpindleCore(ctx, palette, data, cx, cy, discRadius, unit, hairline, centerStyle, includeText)
   drawStippledDiscoveryBand(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
   drawTopEntityGrooves(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
@@ -198,9 +215,12 @@ export function renderVinylArtwork(
   drawRulerAndCrown(ctx, palette, data, cx, cy, discRadius, hairline, focusRank)
   drawDebutDiamonds(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
   drawEraTransitionHatches(ctx, palette, data, cx, cy, discRadius, unit, hairline, focusRank)
+
+  options.onProgress?.(68, 'Plotting daily listening matrix…')
   drawContributionDotMatrix(ctx, palette, data, cx, cy, discRadius, unit, theme, focusRank)
 
   if (includeText) {
+    options.onProgress?.(78, 'Setting typography & calendar…')
     drawPerimeterCalendar(ctx, palette, data, cx, cy, discRadius, unit)
   }
 
@@ -1050,14 +1070,56 @@ function drawArchivalLegend(
   ctx.restore()
 }
 
+function cloneForWorker<T>(value: T): T {
+  // Strip Vue reactive proxies before postMessage so structuredClone never throws DataCloneError.
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+function waitWithSoftTimeout<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  return new Promise<T | undefined>((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), ms)
+    promise.then(
+      (val) => {
+        clearTimeout(timer)
+        resolve(val)
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(undefined)
+      },
+    )
+  })
+}
+
+function createExportAbortError(): Error {
+  const err = new Error('PNG export cancelled.')
+  err.name = 'AbortError'
+  return err
+}
+
+function createExportTimeoutError(format: PosterFormat): Error {
+  const spec = POSTER_FORMATS[format]
+  const err = new Error(
+    `PNG export timed out for ${spec.shortLabel} (${spec.exportWidth}×${spec.exportHeight} px). Try again, or download the SVG instead.`,
+  )
+  err.name = 'TimeoutError'
+  return err
+}
+
 function renderPosterPngInWorker(
   data: AggregatedPosterData,
   legendMode: LegendMode,
   format: PosterFormat,
   centerStyle: CenterLabelStyle,
   fonts: WorkerFontPayload[],
+  options: ExportHighResPngOptions,
 ): Promise<Blob> {
   return new Promise<Blob>((resolve, reject) => {
+    if (options.signal?.aborted) {
+      reject(createExportAbortError())
+      return
+    }
+
     let worker: Worker
     try {
       worker = new Worker(
@@ -1069,43 +1131,83 @@ function renderPosterPngInWorker(
       return
     }
 
+    const timeoutMs = options.timeoutMs ?? DEFAULT_PNG_EXPORT_TIMEOUT_MS
+    let settled = false
+    let timeoutId: ReturnType<typeof setTimeout> | null = null
+
     const cleanup = () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId)
+        timeoutId = null
+      }
+      if (options.signal) {
+        options.signal.removeEventListener('abort', onAbort)
+      }
       worker.onmessage = null
       worker.onmessageerror = null
       worker.onerror = null
       worker.terminate()
     }
 
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      fn()
+    }
+
+    const resetTimeout = () => {
+      if (timeoutId !== null) clearTimeout(timeoutId)
+      timeoutId = setTimeout(() => {
+        finish(() => reject(createExportTimeoutError(format)))
+      }, timeoutMs)
+    }
+
+    const onAbort = () => {
+      finish(() => reject(createExportAbortError()))
+    }
+
+    options.signal?.addEventListener('abort', onAbort, { once: true })
+    resetTimeout()
+
     worker.onmessage = (event: MessageEvent<ExportPngWorkerResponse>) => {
       const res = event.data
-      cleanup()
+      if (res?.type === 'progress') {
+        resetTimeout()
+        options.onProgress?.({ percent: res.percent, message: res.message })
+        return
+      }
       if (res?.type === 'success') {
-        resolve(res.blob)
+        finish(() => resolve(res.blob))
       } else {
-        reject(new Error(res?.message || 'Offscreen PNG render failed.'))
+        finish(() => reject(new Error(res?.message || 'Offscreen PNG render failed.')))
       }
     }
 
     worker.onmessageerror = () => {
-      cleanup()
-      reject(new Error('Could not transfer poster data to PNG export worker.'))
+      finish(() => reject(new Error('Could not transfer poster data to PNG export worker.')))
     }
 
     worker.onerror = (event) => {
-      cleanup()
-      reject(new Error(event.message || 'PNG export worker encountered an error.'))
+      finish(() => reject(new Error(event.message || 'PNG export worker encountered an error.')))
     }
 
-    const req: ExportPngWorkerRequest = {
-      type: 'export-png',
-      data,
-      legendMode,
-      format,
-      centerStyle,
-      fonts,
+    try {
+      const req: ExportPngWorkerRequest = {
+        type: 'export-png',
+        data: cloneForWorker(data),
+        legendMode,
+        format,
+        centerStyle,
+        fonts,
+      }
+      const transferables = fonts.map((f) => f.buffer)
+      worker.postMessage(req, transferables)
+    } catch (err) {
+      finish(() =>
+        reject(err instanceof Error ? err : new Error('Could not send poster data to PNG worker.')),
+      )
     }
-    const transferables = fonts.map((f) => f.buffer)
-    worker.postMessage(req, transferables)
   })
 }
 
@@ -1114,15 +1216,24 @@ async function renderPosterPngOnMainThread(
   legendMode: LegendMode,
   format: PosterFormat,
   centerStyle: CenterLabelStyle,
+  options: ExportHighResPngOptions,
 ): Promise<Blob> {
+  if (options.signal?.aborted) throw createExportAbortError()
+
+  const spec = POSTER_FORMATS[format]
+  options.onProgress?.({
+    percent: 30,
+    message: `Preparing ${spec.exportWidth}×${spec.exportHeight} canvas…`,
+  })
+
   // Wait for one animation frame so the screen updates before Canvas work starts.
   if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
     await new Promise<void>((resolve) => {
       window.requestAnimationFrame(() => resolve())
     })
   }
+  if (options.signal?.aborted) throw createExportAbortError()
 
-  const spec = POSTER_FORMATS[format]
   const canvas = document.createElement('canvas')
   canvas.width = spec.exportWidth
   canvas.height = spec.exportHeight
@@ -1138,12 +1249,36 @@ async function renderPosterPngOnMainThread(
     legendMode,
     centerStyle,
     paperGrain: true,
+    onProgress: (percent, message) => options.onProgress?.({ percent, message }),
   })
 
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob((b) => resolve(b), 'image/png'),
-  )
-  if (!blob) throw new Error('Failed to encode high-resolution PNG.')
+  if (options.signal?.aborted) throw createExportAbortError()
+
+  options.onProgress?.({ percent: 88, message: 'Encoding high-resolution PNG…' })
+  const timeoutMs = options.timeoutMs ?? DEFAULT_PNG_EXPORT_TIMEOUT_MS
+  const blob = await new Promise<Blob | null>((resolve, reject) => {
+    const timer = setTimeout(() => reject(createExportTimeoutError(format)), timeoutMs)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(createExportAbortError())
+    }
+    options.signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      canvas.toBlob((b) => {
+        clearTimeout(timer)
+        options.signal?.removeEventListener('abort', onAbort)
+        resolve(b)
+      }, 'image/png')
+    } catch (err) {
+      clearTimeout(timer)
+      options.signal?.removeEventListener('abort', onAbort)
+      reject(err)
+    }
+  })
+
+  if (!blob || blob.size === 0) {
+    throw new Error('Failed to encode high-resolution PNG. Try downloading the SVG instead.')
+  }
   return blob
 }
 
@@ -1152,12 +1287,16 @@ export async function exportHighResPosterPng(
   legend: boolean | LegendMode,
   format: PosterFormat = 'poster-3-4',
   centerStyle: CenterLabelStyle = 'clock',
+  options: ExportHighResPngOptions = {},
 ): Promise<void> {
   if (typeof document === 'undefined') return
+  if (options.signal?.aborted) throw createExportAbortError()
 
+  options.onProgress?.({ percent: 6, message: 'Checking embedded fonts…' })
   if (document.fonts?.ready) {
-    await document.fonts.ready
+    await waitWithSoftTimeout(document.fonts.ready, 2500)
   }
+  if (options.signal?.aborted) throw createExportAbortError()
 
   const legendMode: LegendMode =
     typeof legend === 'boolean' ? (legend ? 'colophon' : 'minimal') : legend
@@ -1168,7 +1307,10 @@ export async function exportHighResPosterPng(
 
   if (canUseOffscreenWorker) {
     try {
-      const assets = await loadPosterFontAssets()
+      options.onProgress?.({ percent: 12, message: 'Preparing font assets…' })
+      const assets = (await waitWithSoftTimeout(loadPosterFontAssets(), 4000)) ?? []
+      if (options.signal?.aborted) throw createExportAbortError()
+
       // Copy each ArrayBuffer so cached font data stays valid after Worker transfer.
       const fonts: WorkerFontPayload[] = assets.map((a) => ({
         family: a.family,
@@ -1177,14 +1319,27 @@ export async function exportHighResPosterPng(
         unicodeRange: a.unicodeRange,
         buffer: a.buffer.slice(0),
       }))
-      blob = await renderPosterPngInWorker(data, legendMode, format, centerStyle, fonts)
-    } catch {
-      blob = await renderPosterPngOnMainThread(data, legendMode, format, centerStyle)
+      blob = await renderPosterPngInWorker(
+        data,
+        legendMode,
+        format,
+        centerStyle,
+        fonts,
+        options,
+      )
+    } catch (err) {
+      if (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError')) {
+        throw err
+      }
+      options.onProgress?.({ percent: 24, message: 'Switching to compatibility renderer…' })
+      blob = await renderPosterPngOnMainThread(data, legendMode, format, centerStyle, options)
     }
   } else {
-    blob = await renderPosterPngOnMainThread(data, legendMode, format, centerStyle)
+    blob = await renderPosterPngOnMainThread(data, legendMode, format, centerStyle, options)
   }
 
+  if (options.signal?.aborted) throw createExportAbortError()
+  options.onProgress?.({ percent: 100, message: 'Starting download…' })
   const filename = buildPosterExportFilename(data, format, 'png')
   triggerBlobDownload(blob, filename)
 }

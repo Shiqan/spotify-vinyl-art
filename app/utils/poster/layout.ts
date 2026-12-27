@@ -40,7 +40,7 @@ export const POSTER_FORMATS: Record<PosterFormat, PosterFormatSpec> = {
     svgPhysicalWidth: '12in',
     svgPhysicalHeight: '16in',
     exportSpecLabel: '3600 × 4800 px · 12 × 16″ archival print',
-    pngButtonLabel: 'Download 300-DPI PNG',
+    pngButtonLabel: 'Download PNG',
     filenameSuffix: '',
   },
   'vinyl-1-1': {
@@ -55,7 +55,7 @@ export const POSTER_FORMATS: Record<PosterFormat, PosterFormatSpec> = {
     svgPhysicalWidth: '12in',
     svgPhysicalHeight: '12in',
     exportSpecLabel: '3600 × 3600 px · 12 × 12″ vinyl sleeve',
-    pngButtonLabel: 'Download 300-DPI PNG',
+    pngButtonLabel: 'Download PNG',
     filenameSuffix: '-sleeve',
   },
   'wallpaper-9-16': {
@@ -70,7 +70,7 @@ export const POSTER_FORMATS: Record<PosterFormat, PosterFormatSpec> = {
     svgPhysicalWidth: '1080px',
     svgPhysicalHeight: '1920px',
     exportSpecLabel: '2160 × 3840 px · 9:16 4K wallpaper',
-    pngButtonLabel: 'Download 4K PNG',
+    pngButtonLabel: 'Download PNG',
     filenameSuffix: '-wallpaper',
   },
 } as const
