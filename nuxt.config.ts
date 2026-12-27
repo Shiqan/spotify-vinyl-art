@@ -61,4 +61,21 @@ export default defineNuxtConfig({
   typescript: {
     strict: true,
   },
+
+  // Workaround for @nuxt/vite-builder@4.7.1 passing deprecated Vite 8 `css.devSourcemap`
+  hooks: {
+    'vite:extendConfig'(config) {
+      const devSourcemap = config.css?.devSourcemap
+      if (devSourcemap !== undefined) {
+        delete config.css!.devSourcemap
+        const mutableConfig = config as { dev?: { sourcemap?: boolean | { css?: boolean } } }
+        mutableConfig.dev ??= {}
+        const existing = mutableConfig.dev.sourcemap
+        mutableConfig.dev.sourcemap = {
+          ...(typeof existing === 'object' ? existing : {}),
+          css: devSourcemap,
+        }
+      }
+    },
+  },
 })
