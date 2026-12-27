@@ -417,7 +417,7 @@ describe('Radial Poster Aggregation & Shared Layout Geometry', () => {
     const single = aggregatePosterData(demo, 2026, 'artists')
 
     expect(single.headerTitle).toBe('HOW 2026 SOUNDED')
-    expect(single.footerSubtitle).toMatch(/^\d[\d,]* SONGS · \d[\d,]* MINUTES$/)
+    expect(single.footerSubtitle).toMatch(/^\d[\d,]* PLAYS · \d[\d,]* MINUTES$/)
     expect(single.resolution).toBe('weekly')
     expect(single.topEntities).toHaveLength(5)
     expect(single.topEntities.map((e) => e.colorHex)).toEqual(

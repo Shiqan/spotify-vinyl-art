@@ -483,7 +483,7 @@ describe('utils/poster/renderVinylPoster.ts', () => {
         expect(posterRecorder.nonFiniteCalls).toEqual([])
         expect(posterRecorder.arcCalls).toBeGreaterThan(0)
         expect(posterRecorder.fillTextCalls.map((c) => c.text).join('')).toContain(
-          '0 SONGS · 0 MINUTES',
+          '0 PLAYS · 0 MINUTES',
         )
       }
     }

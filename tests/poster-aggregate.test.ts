@@ -52,7 +52,7 @@ describe('aggregatePosterData edge cases', () => {
       expect(result.topEntities).toEqual([])
       expect(result.totalPlays).toBe(0)
       expect(result.totalMinutes).toBe(0)
-      expect(result.footerSubtitle).toBe('0 SONGS · 0 MINUTES')
+      expect(result.footerSubtitle).toBe('0 PLAYS · 0 MINUTES')
       expect(result.fingerprintMetrics.replayLoyalty).toBe(0)
       expect(result.fingerprintMetrics.discoveryBreadth).toBe(0)
       expect(result.fingerprintMetrics.trackCompletion).toBe(0)
@@ -69,7 +69,7 @@ describe('aggregatePosterData edge cases', () => {
     const zeroYearResult = aggregatePosterData(archiveOtherYear, 2026, 'artists')
     expect(zeroYearResult.topEntities).toEqual([])
     expect(zeroYearResult.totalPlays).toBe(0)
-    expect(zeroYearResult.footerSubtitle).toBe('0 SONGS · 0 MINUTES')
+    expect(zeroYearResult.footerSubtitle).toBe('0 PLAYS · 0 MINUTES')
     expect(zeroYearResult.fingerprintMetrics.replayLoyalty).toBe(0)
     expect(zeroYearResult.fingerprintMetrics.discoveryBreadth).toBe(0)
     expect(zeroYearResult.fingerprintMetrics.trackCompletion).toBe(0)
@@ -91,7 +91,7 @@ describe('aggregatePosterData edge cases', () => {
     const result = aggregatePosterData(archive, 2026, 'artists')
     expect(result.totalPlays).toBe(1)
     expect(result.totalMinutes).toBe(1)
-    expect(result.footerSubtitle).toBe('1 SONG · 1 MINUTE')
+    expect(result.footerSubtitle).toBe('1 PLAY · 1 MINUTE')
   })
 
   describe('trackCompletion fingerprint metric', () => {

@@ -632,9 +632,9 @@ export function aggregatePosterData(
     }
   }
 
-  const songNoun = scopedPlays.length === 1 ? 'SONG' : 'SONGS'
+  const playNoun = scopedPlays.length === 1 ? 'PLAY' : 'PLAYS'
   const minuteNoun = totalMinutes === 1 ? 'MINUTE' : 'MINUTES'
-  const footerSubtitle = `${scopedPlays.length.toLocaleString('en-US')} ${songNoun} · ${totalMinutes.toLocaleString('en-US')} ${minuteNoun}`
+  const footerSubtitle = `${scopedPlays.length.toLocaleString('en-US')} ${playNoun} · ${totalMinutes.toLocaleString('en-US')} ${minuteNoun}`
 
   const topEntityDebuts = topEntities
     .map((entity, rankIdx) => {
