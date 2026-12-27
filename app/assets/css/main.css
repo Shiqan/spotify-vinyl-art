@@ -194,6 +194,12 @@ a,
   border: 0;
 }
 
+/* Prevent flashing the landing screen before IndexedDB finishes hydrating a saved archive. */
+html[data-has-archive='true'] .landing-shell {
+  opacity: 0;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useArchiveSession } from '~/composables/useArchiveSession'
 import { useThemeMode } from '~/composables/useThemeMode'
 
@@ -15,6 +15,7 @@ const {
   customTitle,
   defaultPosterTitle,
   posterData,
+  isHydratingArchive,
   isParsing,
   parseStatusMessage,
   parseErrorMessage,
@@ -26,6 +27,10 @@ const {
   clearSessionData,
 } = useArchiveSession()
 
+const transitionName = computed(() =>
+  isHydratingArchive.value ? 'instant-swap' : 'sheet-fade',
+)
+
 onMounted(() => {
   initThemeClient()
   hydrateFromIndexedDB()
@@ -34,7 +39,7 @@ onMounted(() => {
 
 <template>
   <div class="app-root">
-    <Transition name="sheet-fade" mode="out-in">
+    <Transition :name="transitionName" mode="out-in">
       <PosterStudioView
         v-if="activeArchive && posterData"
         key="studio"
@@ -55,6 +60,51 @@ onMounted(() => {
         @dismiss-error="dismissParseError"
         @clear-data="clearSessionData"
       />
+
+      <div
+        v-else-if="isHydratingArchive"
+        key="hydrating"
+        class="hydrating-shell"
+        aria-live="polite"
+        aria-label="Loading saved archive"
+      >
+        <div class="hydrating-indicator">
+          <svg
+            class="hydrating-ring"
+            width="42"
+            height="42"
+            viewBox="0 0 36 36"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <circle
+              cx="18"
+              cy="18"
+              r="15"
+              stroke="var(--border-hairline)"
+              stroke-width="1.15"
+            />
+            <circle
+              cx="18"
+              cy="18"
+              r="15"
+              stroke="var(--accent-terracotta)"
+              stroke-width="1.25"
+              stroke-linecap="round"
+              stroke-dasharray="56 40"
+            />
+            <circle
+              cx="18"
+              cy="18"
+              r="9"
+              stroke="var(--accent-ochre)"
+              stroke-width="1.05"
+              stroke-dasharray="20 20"
+            />
+          </svg>
+        </div>
+      </div>
 
       <LandingUploadView
         v-else
@@ -78,13 +128,66 @@ onMounted(() => {
   transition: background-color 0.22s var(--ease-out-expo);
 }
 
-.sheet-fade-enter-active,
-.sheet-fade-leave-active {
-  transition: opacity 0.3s var(--ease-out-expo);
+.hydrating-shell {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-paper);
 }
 
-.sheet-fade-enter-from,
+/* Delay revealing the spinner so fast IndexedDB reads glide straight into the studio. */
+.hydrating-indicator {
+  opacity: 0;
+  animation: hydrating-reveal 0.28s var(--ease-out-expo) 0.18s forwards;
+}
+
+.hydrating-ring {
+  display: block;
+  animation: hydrating-spin 2.2s linear infinite;
+}
+
+@keyframes hydrating-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes hydrating-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sheet-fade-enter-active {
+  transition:
+    opacity 0.44s var(--ease-out-expo),
+    transform 0.44s var(--ease-out-expo);
+}
+
+.sheet-fade-leave-active {
+  transition: opacity 0.18s var(--ease-out-expo);
+}
+
+.sheet-fade-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
 .sheet-fade-leave-to {
   opacity: 0;
+}
+
+.instant-swap-enter-active,
+.instant-swap-leave-active {
+  transition: none;
 }
 </style>

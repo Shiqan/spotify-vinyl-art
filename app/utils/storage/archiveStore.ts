@@ -4,6 +4,37 @@ const DB_NAME = 'spotify-vinyl-art-db'
 const DB_VERSION = 1
 const STORE_NAME = 'archives'
 const ACTIVE_KEY = 'active-archive'
+export const HAS_ARCHIVE_STORAGE_KEY = 'vinyl-has-cached-archive'
+
+export function hasCachedArchiveHint(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage?.getItem(HAS_ARCHIVE_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function setCachedArchiveHint(present: boolean): void {
+  if (typeof window !== 'undefined') {
+    try {
+      if (present) {
+        window.localStorage?.setItem(HAS_ARCHIVE_STORAGE_KEY, '1')
+      } else {
+        window.localStorage?.removeItem(HAS_ARCHIVE_STORAGE_KEY)
+      }
+    } catch {
+      // Ignore storage errors when private mode blocks localStorage.
+    }
+  }
+  if (typeof document !== 'undefined') {
+    if (present) {
+      document.documentElement.dataset.hasArchive = 'true'
+    } else {
+      delete document.documentElement.dataset.hasArchive
+    }
+  }
+}
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -69,6 +100,7 @@ export async function saveArchiveToCache(archive: NormalizedArchive): Promise<vo
     await withArchiveStore('readwrite', (store) => {
       store.put(archive, ACTIVE_KEY)
     })
+    setCachedArchiveHint(true)
   } catch {
     // Ignore IndexedDB errors when private mode blocks storage or when storage is full.
   }
@@ -78,7 +110,7 @@ export async function loadArchiveFromCache(): Promise<NormalizedArchive | null> 
   if (typeof indexedDB === 'undefined') return null
 
   try {
-    return await withArchiveStore<NormalizedArchive | null>('readonly', (store) => {
+    const archive = await withArchiveStore<NormalizedArchive | null>('readonly', (store) => {
       return new Promise((resolve, reject) => {
         const req = store.get(ACTIVE_KEY)
         req.onsuccess = () => {
@@ -88,12 +120,16 @@ export async function loadArchiveFromCache(): Promise<NormalizedArchive | null> 
         req.onerror = () => reject(req.error)
       })
     })
+    setCachedArchiveHint(Boolean(archive))
+    return archive
   } catch {
+    setCachedArchiveHint(false)
     return null
   }
 }
 
 export async function clearArchiveCache(): Promise<void> {
+  setCachedArchiveHint(false)
   if (typeof indexedDB === 'undefined') return
 
   try {

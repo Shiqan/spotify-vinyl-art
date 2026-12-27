@@ -104,6 +104,89 @@ describe('useArchiveSession & race guards', () => {
     expect(session.activeArchive.value?.sourceLabel).toContain('Demo')
   })
 
+  it('tracks isHydratingArchive when a cached archive hint is present and clears it on finish', async () => {
+    const storage = new Map<string, string>([['vinyl-has-cached-archive', '1']])
+    const dataset: Record<string, string> = { hasArchive: 'true' }
+    let resolveGet: (() => void) | null = null
+
+    const mockIdb = {
+      open() {
+        const req: {
+          result: unknown
+          error: null
+          onupgradeneeded: (() => void) | null
+          onsuccess: (() => void) | null
+          onerror: (() => void) | null
+          onblocked: (() => void) | null
+        } = {
+          result: null,
+          error: null,
+          onupgradeneeded: null,
+          onsuccess: null,
+          onerror: null,
+          onblocked: null,
+        }
+        req.result = {
+          objectStoreNames: { contains: () => true },
+          transaction: () => ({
+            onerror: null,
+            onabort: null,
+            oncomplete: null,
+            objectStore: () => ({
+              get: () => {
+                const getReq: { result: undefined; onsuccess: (() => void) | null } = {
+                  result: undefined,
+                  onsuccess: null,
+                }
+                resolveGet = () => getReq.onsuccess?.()
+                return getReq
+              },
+              delete: () => ({}),
+            }),
+          }),
+          close() {},
+        }
+        queueMicrotask(() => req.onsuccess?.())
+        return req
+      },
+    } as unknown as IDBFactory
+
+    const origDoc = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    Object.defineProperty(globalThis, 'document', {
+      value: { documentElement: { dataset } },
+      configurable: true,
+    })
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        localStorage: {
+          getItem: (k: string) => storage.get(k) ?? null,
+          setItem: (k: string, v: string) => storage.set(k, v),
+          removeItem: (k: string) => storage.delete(k),
+        },
+      },
+      configurable: true,
+    })
+    Object.defineProperty(globalThis, 'indexedDB', { value: mockIdb, configurable: true })
+
+    try {
+      const session = useArchiveSession()
+      const hydratePromise = session.hydrateFromIndexedDB()
+      expect(session.isHydratingArchive.value).toBe(true)
+
+      await Promise.resolve()
+      await Promise.resolve()
+      resolveGet?.()
+      await hydratePromise
+
+      expect(session.isHydratingArchive.value).toBe(false)
+      expect(storage.has('vinyl-has-cached-archive')).toBe(false)
+      expect(dataset.hasArchive).toBeUndefined()
+    } finally {
+      if (origDoc) Object.defineProperty(globalThis, 'document', origDoc)
+      else delete (globalThis as { document?: unknown }).document
+    }
+  })
+
   it('parses uploaded JSON files via main-thread fallback and applies title presentation cleanly', async () => {
     const session = useArchiveSession()
     const payload = JSON.stringify([

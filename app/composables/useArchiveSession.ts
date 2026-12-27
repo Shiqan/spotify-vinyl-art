@@ -26,6 +26,7 @@ import {
 import type { CenterLabelStyle, LegendMode, PosterFormat } from '~/utils/poster/layout'
 import {
   clearArchiveCache,
+  hasCachedArchiveHint,
   loadArchiveFromCache,
   saveArchiveToCache,
 } from '~/utils/storage/archiveStore'
@@ -40,6 +41,7 @@ const centerStyle = ref<CenterLabelStyle>('clock')
 const selectedFormat = ref<PosterFormat>('poster-3-4')
 const customTitle = ref<string>('')
 
+const isHydratingArchive = ref<boolean>(false)
 const isParsing = ref<boolean>(false)
 const parseStatusMessage = ref<string>('')
 const parseErrorMessage = ref<string>('')
@@ -114,14 +116,23 @@ export function useArchiveSession() {
   async function hydrateFromIndexedDB(): Promise<void> {
     if (typeof window === 'undefined') return
     const generation = activeParseGeneration
-    const cached = await loadArchiveFromCache()
-    if (
-      cached &&
-      generation === activeParseGeneration &&
-      !activeArchive.value &&
-      !isParsing.value
-    ) {
-      applyLoadedArchive(cached)
+    if (hasCachedArchiveHint() && !activeArchive.value && !isParsing.value) {
+      isHydratingArchive.value = true
+    }
+    try {
+      const cached = await loadArchiveFromCache()
+      if (
+        cached &&
+        generation === activeParseGeneration &&
+        !activeArchive.value &&
+        !isParsing.value
+      ) {
+        applyLoadedArchive(cached)
+      }
+    } finally {
+      if (generation === activeParseGeneration) {
+        isHydratingArchive.value = false
+      }
     }
   }
 
@@ -148,6 +159,7 @@ export function useArchiveSession() {
     const generation = ++activeParseGeneration
     terminateCurrentWorker()
 
+    isHydratingArchive.value = false
     parseErrorMessage.value = ''
     isParsing.value = true
     parseStatusMessage.value = 'Inspecting selected archive…'
@@ -211,6 +223,7 @@ export function useArchiveSession() {
   function loadDemoData(): void {
     cancelParsing(false)
     activeParseGeneration++
+    isHydratingArchive.value = false
     parseErrorMessage.value = ''
     const demo = createDemoArchive()
     applyLoadedArchive(demo)
@@ -220,6 +233,7 @@ export function useArchiveSession() {
     cancelParsing(false)
     const generation = ++activeParseGeneration
     const wasDemo = Boolean(activeArchive.value?.isDemo)
+    isHydratingArchive.value = false
     activeArchive.value = null
     parseErrorMessage.value = ''
 
@@ -250,6 +264,7 @@ export function useArchiveSession() {
     customTitle,
     defaultPosterTitle,
     posterData,
+    isHydratingArchive,
     isParsing,
     parseStatusMessage,
     parseErrorMessage,
