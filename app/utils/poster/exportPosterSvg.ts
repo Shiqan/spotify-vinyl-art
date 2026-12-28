@@ -15,6 +15,7 @@ import {
   computeDotMatrixMetrics,
   computeEraTransitionHatchLines,
   computeGrooveRuns,
+  computeLinerNotesLayout,
   computePerimeterElements,
   computePosterLayout,
   computePressingLabel,
@@ -521,6 +522,23 @@ export function buildPosterSvgString(
     parts.push(
       `<text x="${n(annotated.sparkLeft)}" y="${n(annotated.sparkTop - 8 * unit)}" class="serif-font" font-size="${annotated.sparkLabelFontPx}" font-weight="400" fill="${palette.inkMuted}">${escXml(`PEAK VOLUME · ${data.fingerprintMetrics.peakBucketLabel} (${data.fingerprintMetrics.peakBucketMinutes.toLocaleString('en-US')}m)`)}</text>`,
     )
+    parts.push(`</g>`)
+  }
+
+  if (layout.liner.visible && data.topTracks && data.topTracks.length > 0) {
+    const entries = computeLinerNotesLayout(data.topTracks, layout)
+    parts.push(`<g id="liner-notes-tracklist">`)
+    parts.push(
+      `<line x1="${n(layout.liner.dividerXStart)}" y1="${n(layout.liner.dividerY)}" x2="${n(layout.liner.dividerXEnd)}" y2="${n(layout.liner.dividerY)}" stroke="${palette.borderHairline}" stroke-opacity="0.95" stroke-width="${n(Math.max(1, 0.9 * unit))}" />`,
+      `<text x="${n(cx)}" y="${n(layout.liner.headingY)}" text-anchor="middle" class="serif-font" font-size="${layout.liner.headingFontPx}" font-weight="400" fill="${palette.inkMuted}" letter-spacing="0.14em">MOST PLAYED SONGS</text>`,
+    )
+    for (const entry of entries) {
+      parts.push(
+        `<text x="${n(entry.x)}" y="${n(entry.y)}" dominant-baseline="central" class="serif-font" font-size="${layout.liner.indexFontPx}" fill="${palette.inkMuted}" fill-opacity="0.85">${escXml(entry.indexText)}</text>`,
+        `<text x="${n(entry.titleX)}" y="${n(entry.y)}" dominant-baseline="central" class="serif-font" font-size="${layout.liner.titleFontPx}" fill="${palette.inkPrimary}">${escXml(entry.titleText)}</text>`,
+        `<text x="${n(entry.metaX)}" y="${n(entry.y)}" text-anchor="end" dominant-baseline="central" class="serif-font" font-size="${layout.liner.metaFontPx}" fill="${palette.inkMuted}">${escXml(entry.metaText)}</text>`,
+      )
+    }
     parts.push(`</g>`)
   }
 

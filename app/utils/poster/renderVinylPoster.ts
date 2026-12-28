@@ -14,6 +14,7 @@ import {
   computeDotMatrixMetrics,
   computeEraTransitionHatchLines,
   computeGrooveRuns,
+  computeLinerNotesLayout,
   computePerimeterElements,
   computePosterGeometry,
   computePosterLayout,
@@ -912,9 +913,54 @@ function drawPosterHeaderAndFooter(
 
   if (annotated.visible) {
     drawAnnotatedPrintExtras(ctx, palette, data, layout)
+  } else if (layout.liner.visible && data.topTracks && data.topTracks.length > 0) {
+    drawLinerNotesTracklist(ctx, palette, data, layout)
   } else if (colophon.visible && data.topEntities.length > 0) {
     drawArchivalLegend(ctx, palette, data, layout)
   }
+}
+
+function drawLinerNotesTracklist(
+  ctx: PosterCanvasContext,
+  palette: PosterColorPalette,
+  data: AggregatedPosterData,
+  layout: PosterComputedLayout,
+): void {
+  const { cx, unit, liner } = layout
+  const entries = computeLinerNotesLayout(data.topTracks, layout)
+  if (entries.length === 0) return
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo(liner.dividerXStart, liner.dividerY)
+  ctx.lineTo(liner.dividerXEnd, liner.dividerY)
+  ctx.strokeStyle = hexToRgba(palette.borderHairline, 0.95)
+  ctx.lineWidth = Math.max(1, 0.9 * unit)
+  ctx.stroke()
+
+  ctx.fillStyle = palette.inkMuted
+  ctx.font = `400 ${liner.headingFontPx}px "Source Serif 4", Georgia, serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'alphabetic'
+  drawTrackedText(ctx, 'MOST PLAYED SONGS', cx, liner.headingY, liner.headingFontPx * 0.14)
+
+  ctx.textBaseline = 'middle'
+  for (const entry of entries) {
+    ctx.textAlign = 'left'
+    ctx.fillStyle = hexToRgba(palette.inkMuted, 0.85)
+    ctx.font = `400 ${liner.indexFontPx}px "Source Serif 4", Georgia, serif`
+    ctx.fillText(entry.indexText, entry.x, entry.y)
+
+    ctx.fillStyle = palette.inkPrimary
+    ctx.font = `400 ${liner.titleFontPx}px "Source Serif 4", Georgia, serif`
+    ctx.fillText(entry.titleText, entry.titleX, entry.y)
+
+    ctx.textAlign = 'right'
+    ctx.fillStyle = palette.inkMuted
+    ctx.font = `400 ${liner.metaFontPx}px "Source Serif 4", Georgia, serif`
+    ctx.fillText(entry.metaText, entry.metaX, entry.y)
+  }
+  ctx.restore()
 }
 
 function drawAnnotatedPrintExtras(

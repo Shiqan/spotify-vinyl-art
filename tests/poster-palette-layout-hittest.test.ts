@@ -13,6 +13,7 @@ import {
   computeDotMatrixMetrics,
   computeEraTransitionHatchLines,
   computeGrooveRuns,
+  computeLinerNotesLayout,
   computePosterGeometry,
   computePosterLayout,
   computePressingLabel,
@@ -551,17 +552,51 @@ describe('utils/poster/hitTest.ts', () => {
 
     const label = computePressingLabel(agg, 600, 800, 450, 1)
     expect(label.topGlyphs.map((g) => g.char).join('')).toContain('2026 PRESSING')
-    expect(label.bottomGlyphs.map((g) => g.char).join('')).toContain('33⅓ RPM')
-    expect(label.leftStamp.caption).toBe('PLAYS')
-    expect(label.rightStamp.caption).toBe('LISTENED')
+    expect(label.bottomGlyphs.map((g) => g.char).join('')).toContain('MIDNIGHT TRACK')
+    expect(label.leftStamp.caption).toBe('TOP SONG')
+    expect(label.leftStamp.value).toBe('1×')
+    expect(label.rightStamp.caption).toBe('ARTISTS')
 
     const clockSvg = buildPosterSvgString(agg, { centerStyle: 'clock' })
     expect(clockSvg).toContain('>00<')
     expect(clockSvg).toContain('>18<')
 
     const labelSvg = buildPosterSvgString(agg, { centerStyle: 'label' })
-    expect(labelSvg).toContain('PLAYS')
-    expect(labelSvg).toContain('LISTENED')
+    expect(labelSvg).toContain('TOP SONG')
+    expect(labelSvg).toContain('ARTISTS')
+
+    const linerLayout = computePosterLayout(1200, 'poster', 'liner', 'poster-3-4')
+    expect(linerLayout.liner.visible).toBe(true)
+    expect(linerLayout.colophon.visible).toBe(false)
+    const linerEntries = computeLinerNotesLayout(agg.topTracks, linerLayout)
+    expect(linerEntries.length).toBeGreaterThan(0)
+    expect(linerEntries[0]?.indexText).toBe('01')
+
+    const linerSvg = buildPosterSvgString(agg, { legendMode: 'liner' })
+    expect(linerSvg).toContain('id="liner-notes-tracklist"')
+    expect(linerSvg).toContain('MOST PLAYED SONGS')
+  })
+
+  it('ranks topTracks primarily by playCount and caps at 6 entries', () => {
+    const plays: NormalizedPlay[] = [
+      // Long song played once (60m total)
+      makePlay(2026, 0, 1, 60, 'Long Artist', 'LP', 'Epic Suite'),
+      // Short song played 3 times (9m total) — should rank #1 by play count
+      makePlay(2026, 0, 2, 3, 'Pop Artist', 'Single', 'Loop Hit'),
+      makePlay(2026, 0, 3, 3, 'Pop Artist', 'Single', 'Loop Hit'),
+      makePlay(2026, 0, 4, 3, 'Pop Artist', 'Single', 'Loop Hit'),
+      // Extra tracks to verify cap of 6
+      makePlay(2026, 0, 5, 5, 'A3', 'LP', 'Track 3'),
+      makePlay(2026, 0, 6, 4, 'A4', 'LP', 'Track 4'),
+      makePlay(2026, 0, 7, 3, 'A5', 'LP', 'Track 5'),
+      makePlay(2026, 0, 8, 2, 'A6', 'LP', 'Track 6'),
+      makePlay(2026, 0, 9, 1, 'A7', 'LP', 'Track 7'),
+    ]
+    const agg = aggregatePosterData(makeArchive(plays, [2026]), 2026, 'artists', 'light')
+    expect(agg.topTracks).toHaveLength(6)
+    expect(agg.topTracks?.[0]?.label).toBe('Loop Hit')
+    expect(agg.topTracks?.[0]?.playCount).toBe(3)
+    expect(agg.topTracks?.[1]?.label).toBe('Epic Suite')
   })
 
   it('produces dynamic contextual stories for peak days, debuts, and spindle circadian summary', () => {

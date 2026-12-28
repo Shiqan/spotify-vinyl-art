@@ -90,22 +90,41 @@ const selectedYearModel = computed<number | null>(() =>
   typeof props.selectedScope === 'number' ? props.selectedScope : null,
 )
 
-const legendModeHint = computed(() => {
-  if (props.legendMode === 'minimal') {
-    return 'Try Annotated to reveal ring callouts & listening gauges.'
-  }
-  if (props.legendMode === 'colophon') {
-    return 'Prints the Top-5 ink key beneath the stat footer.'
-  }
-  return 'Includes ring callouts, fingerprint gauges & peak sparkline.'
-})
+import type { LegendOption } from '~/components/LegendSelectDropdown.vue'
+
+const legendOptions: LegendOption[] = [
+  {
+    value: 'minimal',
+    label: 'Minimal',
+    description: 'Stat footer only — maximizes disc scale and breathing room.',
+  },
+  {
+    value: 'colophon',
+    label: 'Colophon',
+    description: 'Adds the Top-5 archival ink key beneath the stat footer.',
+  },
+  {
+    value: 'liner',
+    label: 'Liner Notes',
+    description: '2-column LP tracklist of your 6 most-played songs.',
+  },
+  {
+    value: 'annotated',
+    label: 'Annotated',
+    description: 'Ring callouts, fingerprint gauges & peak volume sparkline.',
+  },
+]
+
+const legendModeHint = computed(
+  () => legendOptions.find((opt) => opt.value === props.legendMode)?.description ?? '',
+)
 
 const activeCenterStyle = computed<CenterLabelStyle>(() => props.centerStyle ?? 'clock')
 
 const centerStyleHint = computed(() =>
   activeCenterStyle.value === 'clock'
     ? '24-hour circadian listening rhythm around the spindle.'
-    : 'Archival pressing metadata & curved catalog lettering.',
+    : 'Features your #1 most-played song, play count & unique artists.',
 )
 
 const secondDimensionLabel = computed(() =>
@@ -573,35 +592,11 @@ function onReplaceChange(e: Event): void {
 
         <section class="ledger-section" aria-labelledby="legend-heading">
           <h2 id="legend-heading" class="ledger-label">Printed legend</h2>
-          <div class="segmented-toggle segmented-toggle-3" role="group" aria-labelledby="legend-heading">
-            <button
-              type="button"
-              class="segment-btn"
-              :class="{ 'is-active': legendMode === 'minimal' }"
-              :aria-pressed="legendMode === 'minimal'"
-              @click="emit('update:legendMode', 'minimal')"
-            >
-              Minimal
-            </button>
-            <button
-              type="button"
-              class="segment-btn"
-              :class="{ 'is-active': legendMode === 'colophon' }"
-              :aria-pressed="legendMode === 'colophon'"
-              @click="emit('update:legendMode', 'colophon')"
-            >
-              Colophon
-            </button>
-            <button
-              type="button"
-              class="segment-btn"
-              :class="{ 'is-active': legendMode === 'annotated' }"
-              :aria-pressed="legendMode === 'annotated'"
-              @click="emit('update:legendMode', 'annotated')"
-            >
-              Annotated
-            </button>
-          </div>
+          <LegendSelectDropdown
+            :model-value="legendMode"
+            :options="legendOptions"
+            @update:model-value="emit('update:legendMode', $event)"
+          />
           <p class="ledger-hint">{{ legendModeHint }}</p>
         </section>
 

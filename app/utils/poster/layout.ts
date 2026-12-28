@@ -2,10 +2,11 @@ import type {
   AggregatedPosterData,
   AngularBucket,
   FingerprintMetrics,
+  MostPlayedTrack,
   RankedEntity,
 } from './aggregate'
 
-export type LegendMode = 'minimal' | 'colophon' | 'annotated'
+export type LegendMode = 'minimal' | 'colophon' | 'annotated' | 'liner'
 
 export type CenterLabelStyle = 'clock' | 'label'
 
@@ -216,6 +217,22 @@ export interface PosterComputedLayout extends PosterDiscGeometry {
     calloutTitleFontPx: number
     calloutLineFontPx: number
   }
+  liner: {
+    visible: boolean
+    dividerY: number
+    dividerXStart: number
+    dividerXEnd: number
+    headingY: number
+    headingFontPx: number
+    rowsStartY: number
+    rowHeight: number
+    leftColX: number
+    rightColX: number
+    colWidth: number
+    indexFontPx: number
+    titleFontPx: number
+    metaFontPx: number
+  }
 }
 
 export interface ComputedTickLine {
@@ -422,6 +439,10 @@ export function computePosterLayout(
   let gaugeRowHBase = 23
   let sparkTopFrac = 0.822
   let sparkBottomFrac = 0.888
+  let linerDividerYFrac = 0.808
+  let linerHeadingYFrac = 0.832
+  let linerRowsStartYFrac = 0.864
+  let linerRowHBase = 34
 
   if (mode === 'poster') {
     if (format === 'vinyl-1-1') {
@@ -431,28 +452,38 @@ export function computePosterLayout(
       cy =
         legendMode === 'annotated'
           ? height * 0.435
-          : legendMode === 'colophon'
-            ? height * 0.494
-            : height * 0.515
+          : legendMode === 'liner'
+            ? height * 0.452
+            : legendMode === 'colophon'
+              ? height * 0.494
+              : height * 0.515
       discRadius =
         width *
         (legendMode === 'annotated'
           ? 0.258
-          : legendMode === 'colophon'
-            ? 0.312
-            : 0.334)
+          : legendMode === 'liner'
+            ? 0.278
+            : legendMode === 'colophon'
+              ? 0.312
+              : 0.334)
       footerYFrac =
         legendMode === 'annotated'
           ? 0.752
-          : legendMode === 'colophon'
-            ? 0.882
-            : 0.936
+          : legendMode === 'liner'
+            ? 0.782
+            : legendMode === 'colophon'
+              ? 0.882
+              : 0.936
       colophonTopYFrac = 0.912
       dividerYFrac = 0.778
       gaugeStartYFrac = 0.808
       gaugeRowHBase = 20
       sparkTopFrac = 0.804
       sparkBottomFrac = 0.868
+      linerDividerYFrac = 0.808
+      linerHeadingYFrac = 0.832
+      linerRowsStartYFrac = 0.866
+      linerRowHBase = 31
     } else if (format === 'wallpaper-9-16') {
       frameInsetBase = 34
       headerYFrac = 0.148
@@ -460,49 +491,69 @@ export function computePosterLayout(
       cy =
         legendMode === 'annotated'
           ? height * 0.468
-          : legendMode === 'colophon'
-            ? height * 0.502
-            : height * 0.52
+          : legendMode === 'liner'
+            ? height * 0.476
+            : legendMode === 'colophon'
+              ? height * 0.502
+              : height * 0.52
       discRadius =
         width *
         (legendMode === 'annotated'
           ? 0.365
-          : legendMode === 'colophon'
-            ? 0.398
-            : 0.408)
+          : legendMode === 'liner'
+            ? 0.376
+            : legendMode === 'colophon'
+              ? 0.398
+              : 0.408)
       footerYFrac =
         legendMode === 'annotated'
           ? 0.758
-          : legendMode === 'colophon'
-            ? 0.865
-            : 0.905
+          : legendMode === 'liner'
+            ? 0.776
+            : legendMode === 'colophon'
+              ? 0.865
+              : 0.905
       colophonTopYFrac = legendMode === 'annotated' ? 0.905 : 0.892
       dividerYFrac = 0.782
       gaugeStartYFrac = 0.808
       gaugeRowHBase = 24
       sparkTopFrac = 0.806
       sparkBottomFrac = 0.866
+      linerDividerYFrac = 0.798
+      linerHeadingYFrac = 0.822
+      linerRowsStartYFrac = 0.854
+      linerRowHBase = 40
     } else {
       cy =
         legendMode === 'annotated'
           ? height * 0.454
-          : legendMode === 'colophon'
-            ? height * 0.502
-            : height * 0.526
+          : legendMode === 'liner'
+            ? height * 0.468
+            : legendMode === 'colophon'
+              ? height * 0.502
+              : height * 0.526
       discRadius =
         width *
         (legendMode === 'annotated'
           ? 0.336
-          : legendMode === 'colophon'
-            ? 0.376
-            : 0.392)
+          : legendMode === 'liner'
+            ? 0.352
+            : legendMode === 'colophon'
+              ? 0.376
+              : 0.392)
       footerYFrac =
         legendMode === 'annotated'
           ? 0.774
-          : legendMode === 'colophon'
-            ? POSTER_LAYOUT.footerYWithLegendFrac
-            : POSTER_LAYOUT.footerYMinimalFrac
+          : legendMode === 'liner'
+            ? 0.792
+            : legendMode === 'colophon'
+              ? POSTER_LAYOUT.footerYWithLegendFrac
+              : POSTER_LAYOUT.footerYMinimalFrac
       colophonTopYFrac = legendMode === 'annotated' ? 0.922 : POSTER_LAYOUT.legendTopYFrac
+      linerDividerYFrac = 0.816
+      linerHeadingYFrac = 0.84
+      linerRowsStartYFrac = 0.874
+      linerRowHBase = 36
     }
   }
 
@@ -542,7 +593,7 @@ export function computePosterLayout(
       trackingEm: POSTER_LAYOUT.footerTrackingEm,
     },
     colophon: {
-      visible: legendMode !== 'minimal',
+      visible: legendMode === 'colophon' || legendMode === 'annotated',
       topY: colophonTopY,
       ruleY,
       ruleX1: cx - ruleHalfW,
@@ -575,6 +626,22 @@ export function computePosterLayout(
       sparkLabelFontPx: Math.round(11 * unit),
       calloutTitleFontPx: Math.round(11.5 * unit),
       calloutLineFontPx: Math.round(11 * unit),
+    },
+    liner: {
+      visible: legendMode === 'liner',
+      dividerY: height * linerDividerYFrac,
+      dividerXStart: width * 0.085,
+      dividerXEnd: width * 0.915,
+      headingY: height * linerHeadingYFrac,
+      headingFontPx: Math.max(9, Math.round(11.5 * unit)),
+      rowsStartY: height * linerRowsStartYFrac,
+      rowHeight: linerRowHBase * unit,
+      leftColX: width * 0.085,
+      rightColX: width * 0.525,
+      colWidth: width * 0.39,
+      indexFontPx: Math.max(9, Math.round(12 * unit)),
+      titleFontPx: Math.max(10, Math.round(13.5 * unit)),
+      metaFontPx: Math.max(9, Math.round(11.5 * unit)),
     },
   }
 }
@@ -1185,6 +1252,50 @@ export interface PressingLabelLayout {
   stampCaptionFontPx: number
 }
 
+export interface LinerNoteEntryLayout {
+  rank: number
+  indexText: string
+  titleText: string
+  metaText: string
+  x: number
+  y: number
+  metaX: number
+  titleX: number
+}
+
+export function computeLinerNotesLayout(
+  tracks: readonly MostPlayedTrack[] | undefined,
+  layout: PosterComputedLayout,
+): LinerNoteEntryLayout[] {
+  if (!tracks || tracks.length === 0) return []
+  const items = tracks.slice(0, 6)
+  const { liner, unit } = layout
+  const indexGap = 28 * unit
+  const isCompactFormat = layout.format === 'wallpaper-9-16'
+  const titleMaxLen = isCompactFormat ? 26 : 30
+
+  return items.map((track, idx) => {
+    const col = idx < 3 ? 0 : 1
+    const row = idx % 3
+    const x = col === 0 ? liner.leftColX : liner.rightColX
+    const y = liner.rowsStartY + row * liner.rowHeight
+    const duration =
+      track.minutes >= 60
+        ? `${Math.floor(track.minutes / 60)}h ${track.minutes % 60}m`
+        : `${track.minutes}m`
+    return {
+      rank: track.rank,
+      indexText: String(track.rank).padStart(2, '0'),
+      titleText: `${truncateLabel(track.label, titleMaxLen)} — ${truncateLabel(track.sublabel, 18)}`,
+      metaText: `${track.playCount}× · ${duration}`,
+      x,
+      y,
+      titleX: x + indexGap,
+      metaX: x + liner.colWidth,
+    }
+  })
+}
+
 export function computePressingLabel(
   data: AggregatedPosterData,
   cx: number,
@@ -1196,17 +1307,15 @@ export function computePressingLabel(
     data.yearsCovered.length > 1
       ? `${data.yearsCovered[0]}–${data.yearsCovered[data.yearsCovered.length - 1]}`
       : String(data.yearsCovered[0] ?? '')
-  const topText = `SIDE A · ${yearsText} PRESSING`
-  const bottomText = `33⅓ RPM · ${data.distinctArtistsCount.toLocaleString('en-US')} ARTISTS`
+  const topTrack = data.topTracks?.[0] ?? null
+  const topText = `${yearsText} PRESSING`
+  const bottomText = topTrack
+    ? `★ ${truncateLabel(topTrack.label, 18).toUpperCase()} — ${truncateLabel(topTrack.sublabel, 14).toUpperCase()}`
+    : `33⅓ RPM · ${data.distinctArtistsCount.toLocaleString('en-US')} ARTISTS`
 
   const arcRadius = R * 0.244
   const arcFontPx = Math.max(7.5, Math.round(9.2 * unit))
   const charStepRad = (arcFontPx * 0.84) / Math.max(1, arcRadius)
-
-  const hoursVal =
-    data.totalMinutes >= 60
-      ? `${Math.round(data.totalMinutes / 60).toLocaleString('en-US')} HRS`
-      : `${data.totalMinutes} MIN`
 
   const stampOffset = R * 0.148
 
@@ -1214,15 +1323,22 @@ export function computePressingLabel(
     topGlyphs: computeArcTextChars(topText, cx, cy, arcRadius, -Math.PI / 2, charStepRad, false),
     bottomGlyphs: computeArcTextChars(bottomText, cx, cy, arcRadius, Math.PI / 2, charStepRad, true),
     arcFontPx,
-    leftStamp: {
-      value: data.totalPlays.toLocaleString('en-US'),
-      caption: 'PLAYS',
-      x: cx - stampOffset,
-      y: cy,
-    },
+    leftStamp: topTrack
+      ? {
+          value: `${topTrack.playCount.toLocaleString('en-US')}×`,
+          caption: 'TOP SONG',
+          x: cx - stampOffset,
+          y: cy,
+        }
+      : {
+          value: data.totalPlays.toLocaleString('en-US'),
+          caption: 'PLAYS',
+          x: cx - stampOffset,
+          y: cy,
+        },
     rightStamp: {
-      value: hoursVal,
-      caption: 'LISTENED',
+      value: data.distinctArtistsCount.toLocaleString('en-US'),
+      caption: 'ARTISTS',
       x: cx + stampOffset,
       y: cy,
     },

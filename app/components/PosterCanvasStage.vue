@@ -15,6 +15,7 @@ import {
   computeAnnotatedCallouts,
   computeCircadianClock,
   computeColophonLayout,
+  computeLinerNotesLayout,
   computePerimeterElements,
   computePosterLayout,
   computePressingLabel,
@@ -218,6 +219,11 @@ const colophonRows = computed(() => {
     layout.value,
     typeof document !== 'undefined' ? (t) => measureStageText(t, fontSpec) : undefined,
   )
+})
+
+const linerNoteEntries = computed(() => {
+  if (!layout.value.liner.visible) return []
+  return computeLinerNotesLayout(props.data.topTracks, layout.value)
 })
 
 const annotatedCallouts = computed(() => {
@@ -1023,6 +1029,61 @@ onBeforeUnmount(() => {
           </text>
         </g>
 
+        <g v-if="layout.liner.visible && linerNoteEntries.length > 0" class="poster-svg-liner-notes">
+          <line
+            :x1="layout.liner.dividerXStart"
+            :y1="layout.liner.dividerY"
+            :x2="layout.liner.dividerXEnd"
+            :y2="layout.liner.dividerY"
+            stroke="var(--stage-border-hairline)"
+            stroke-opacity="0.95"
+            :stroke-width="Math.max(1, 0.9 * layout.unit)"
+          />
+          <text
+            :x="layout.cx"
+            :y="layout.liner.headingY"
+            text-anchor="middle"
+            class="poster-svg-liner-heading"
+            :style="{ fontSize: `${layout.liner.headingFontPx}px` }"
+          >
+            MOST PLAYED SONGS
+          </text>
+          <g
+            v-for="entry in linerNoteEntries"
+            :key="`ln-${entry.rank}`"
+            class="poster-svg-liner-row"
+          >
+            <text
+              :x="entry.x"
+              :y="entry.y"
+              dominant-baseline="central"
+              class="poster-svg-liner-index tabular-nums"
+              :style="{ fontSize: `${layout.liner.indexFontPx}px` }"
+            >
+              {{ entry.indexText }}
+            </text>
+            <text
+              :x="entry.titleX"
+              :y="entry.y"
+              dominant-baseline="central"
+              class="poster-svg-liner-title"
+              :style="{ fontSize: `${layout.liner.titleFontPx}px` }"
+            >
+              {{ entry.titleText }}
+            </text>
+            <text
+              :x="entry.metaX"
+              :y="entry.y"
+              text-anchor="end"
+              dominant-baseline="central"
+              class="poster-svg-liner-meta tabular-nums"
+              :style="{ fontSize: `${layout.liner.metaFontPx}px` }"
+            >
+              {{ entry.metaText }}
+            </text>
+          </g>
+        </g>
+
         <g v-if="layout.colophon.visible && colophonRows.length > 0" class="poster-svg-legend">
           <line
             :x1="layout.colophon.ruleX1"
@@ -1309,6 +1370,28 @@ onBeforeUnmount(() => {
 
 .svg-colophon-item.is-highlighted .svg-colophon-text {
   fill: var(--stage-ink-primary);
+}
+
+.poster-svg-liner-heading {
+  font-family: var(--font-serif);
+  fill: var(--stage-ink-muted);
+  letter-spacing: 0.14em;
+}
+
+.poster-svg-liner-index {
+  font-family: var(--font-serif);
+  fill: var(--stage-ink-muted);
+  opacity: 0.85;
+}
+
+.poster-svg-liner-title {
+  font-family: var(--font-serif);
+  fill: var(--stage-ink-primary);
+}
+
+.poster-svg-liner-meta {
+  font-family: var(--font-serif);
+  fill: var(--stage-ink-muted);
 }
 
 .poster-loupe-card {

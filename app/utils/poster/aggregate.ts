@@ -21,6 +21,15 @@ export interface RankedEntity {
   inkName: string
 }
 
+export interface MostPlayedTrack {
+  rank: number
+  key: string
+  label: string
+  sublabel: string
+  minutes: number
+  playCount: number
+}
+
 export interface DotCell {
   col: number
   /** Use 0 for Monday through 6 for Sunday. */
@@ -96,6 +105,7 @@ export interface AggregatedPosterData {
   totalPlays: number
   distinctArtistsCount: number
   topEntities: RankedEntity[]
+  topTracks?: MostPlayedTrack[]
   numColumns: number
   dotMatrix: DotCell[]
   buckets: AngularBucket[]
@@ -214,6 +224,10 @@ export function aggregatePosterData(
     string,
     { label: string; sublabel: string | null; ms: number; count: number }
   >()
+  const trackTotals = new Map<
+    string,
+    { label: string; sublabel: string; ms: number; count: number }
+  >()
 
   let skipSignalTotal = 0
   let skippedCount = 0
@@ -244,6 +258,20 @@ export function aggregatePosterData(
       entry.count += 1
     } else {
       entityTotals.set(key, { label, sublabel, ms: p.msPlayed, count: 1 })
+    }
+
+    const trackKey = `${p.artistName.toLowerCase()}::${p.trackName.toLowerCase()}`
+    const trackEntry = trackTotals.get(trackKey)
+    if (trackEntry) {
+      trackEntry.ms += p.msPlayed
+      trackEntry.count += 1
+    } else {
+      trackTotals.set(trackKey, {
+        label: p.trackName,
+        sublabel: p.artistName,
+        ms: p.msPlayed,
+        count: 1,
+      })
     }
   }
 
@@ -280,6 +308,18 @@ export function aggregatePosterData(
       inkName: ink.name,
     }
   })
+
+  const topTracks: MostPlayedTrack[] = Array.from(trackTotals.entries())
+    .sort((a, b) => b[1].count - a[1].count || b[1].ms - a[1].ms || a[0].localeCompare(b[0]))
+    .slice(0, 6)
+    .map(([key, info], idx) => ({
+      rank: idx + 1,
+      key,
+      label: info.label,
+      sublabel: info.sublabel,
+      minutes: Math.round(info.ms / 60_000),
+      playCount: info.count,
+    }))
 
   const firstYear = yearsCovered[0]!
   const lastYear = yearsCovered[yearsCovered.length - 1]!
@@ -717,6 +757,7 @@ export function aggregatePosterData(
     totalPlays: scopedPlays.length,
     distinctArtistsCount: artistSet.size,
     topEntities,
+    topTracks,
     numColumns,
     dotMatrix,
     buckets,
